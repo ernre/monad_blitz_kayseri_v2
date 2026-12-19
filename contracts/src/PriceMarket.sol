@@ -90,7 +90,11 @@ contract PriceMarket is EIP712 {
     /// @notice EIP-712 digest of an attestation for this contract and chain.
     function hashAttestation(Attestation calldata a) public view returns (bytes32) {
         return _hashTypedDataV4(
-            keccak256(abi.encode(ATTESTATION_TYPEHASH, a.productKey, a.price, a.timestamp, a.seller, a.buyer, a.nonce))
+            keccak256(
+                abi.encode(
+                    ATTESTATION_TYPEHASH, a.productKey, a.price, a.timestamp, a.seller, a.buyer, a.nonce
+                )
+            )
         );
     }
 
