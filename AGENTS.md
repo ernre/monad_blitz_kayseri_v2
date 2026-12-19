@@ -1,16 +1,16 @@
 # AGENTS.md — FiyatMühür (PriceSeal)
 
 > Context file for AI coding agents (Claude Code, Cursor, Codex, etc.). Read this whole file before writing code.
-> Can be copied as `CLAUDE.md` or `.cursorrules`. Human team: Mustafa (on-chain) and Emre (off-chain).
+> Can be copied as `CLAUDE.md` or `.cursorrules`. There are no fixed owners: whoever is available picks the next PR in `docs/PLAN.md`.
 
 ## 0. Mission and constraints (read first)
 
-You are helping a 2-person team build a hackathon prototype in **one day** (Monad Blitz Kayseri v2, 19 Dec 2026, in person). Development time is about **5 hours**; demos are in the evening. Judging: projects must pass 3 basic filters (believed to include a public GitHub repo and a Monad testnet deployment), then **80% jury (Monad Foundation and partners) + 20% audience vote**.
+You are helping a small team (possibly a single developer) build a hackathon prototype in **one day** (Monad Blitz Kayseri v2, 19 Dec 2026, in person). Development time is about **5 hours**; demos are in the evening. Judging: projects must pass 3 basic filters (believed to include a public GitHub repo and a Monad testnet deployment), then **80% jury (Monad Foundation and partners) + 20% audience vote**.
 
 Your priorities, in order:
 
 1. **A working end-to-end demo beats completeness.** Never start a feature that cannot be finished and demoed.
-2. **Stay inside the file ownership rules** (section 7). Never edit a folder owned by the other developer.
+2. **Stay inside the scope of the current PR** (section 7, `docs/PLAN.md`). Never edit files another open PR is changing; interface changes get their own small PR.
 3. **Never invent facts:** contract addresses, token addresses, RPC URLs, package names, API shapes. If a value is marked `VERIFY` below, confirm it from official docs or ask the human before using it.
 4. Keep code simple, readable and testable. No premature abstraction.
 
@@ -100,7 +100,7 @@ x402 revives HTTP status code **402 Payment Required** for per-request payments 
 
 | Layer | Technology |
 |---|---|
-| Monorepo | pnpm workspaces (or npm workspaces if pnpm is missing), Node.js 20+ |
+| Monorepo | pnpm workspaces, Node.js 24 |
 | Contracts | Solidity `^0.8.24`, **Foundry** (forge, cast, anvil), OpenZeppelin Contracts v5 (`ECDSA`, `EIP712`, `SafeERC20`, `IERC20`) |
 | Agents | TypeScript, Express, **viem** (signing, contract calls, `signTypedData`), x402 server and client packages, `dotenv` |
 | Dashboard | Next.js (App Router) + TypeScript, viem (`watchContractEvent` / `getLogs`), simple CSS or Tailwind |
@@ -114,24 +114,24 @@ x402 revives HTTP status code **402 Payment Required** for per-request payments 
 ```
 /
 ├── AGENTS.md
-├── package.json            # workspace root (written once in PR-0)
+├── package.json            # workspace root (PR-0)
 ├── .env.example
-├── shared/                 # OWNER: Mustafa
+├── shared/                 # interfaces shared by all parts; changes get their own PR
 │   ├── types.ts            # Attestation type, mirrors Solidity
 │   ├── constants.ts        # thresholds, ports, chain id
 │   ├── eip712.ts           # domain + types for signTypedData
 │   ├── abi/PriceMarket.json
 │   └── deployments.json    # { "priceMarket": "0x...", "stakeToken": "0x...", "chainId": 10143 }
-├── contracts/              # OWNER: Mustafa (Foundry project)
+├── contracts/              # Foundry project
 │   ├── src/PriceMarket.sol
-│   ├── src/MockUSDC.sol    # only if the facilitator's USDC cannot be used for staking
+│   ├── src/MockUSDC.sol    # stake token (decision in docs/PLAN.md)
 │   ├── test/PriceMarket.t.sol
 │   └── script/Deploy.s.sol
 ├── agents/
-│   ├── seller/             # OWNER: Emre
-│   └── buyer/              # OWNER: Emre
-├── dashboard/              # OWNER: Emre
-└── docs/                   # OWNER: Emre
+│   ├── seller/
+│   └── buyer/
+├── dashboard/
+└── docs/                   # PLAN.md, demo script, pitch notes
 ```
 
 ### 6.2 Attestation (identical in Solidity and TypeScript)
@@ -235,33 +235,23 @@ DEPLOYER_PK=  BUYER_PK=  SELLER_PK_1=  SELLER_PK_2=  SELLER_PK_3=
 
 The contract constants are compile-time; the TS constants must match them.
 
-## 7. Team workflow and file ownership
+## 7. Team workflow
 
-| Folder | Owner |
-|---|---|
-| `contracts/`, `shared/`, root files | Mustafa |
-| `agents/seller/`, `agents/buyer/`, `dashboard/`, `docs/`, `README.md` | Emre |
+**`docs/PLAN.md` is the source of truth** for PR order, the commits inside each PR, dependencies, checkpoints and human-only steps. Nobody owns a folder: whoever is available claims the next PR whose dependencies are merged (draft PR or a note in the team chat) and finishes it.
 
-**If you (the AI agent) are working for one developer, only create or modify files in that developer's folders.** If a change is needed in `shared/`, write the proposed diff in your answer and tell the human to ask Mustafa; do not apply it.
+Rules for you (the AI agent):
+- Work on one PR at a time, on its branch, and make the commits listed for it in `docs/PLAN.md`, in order.
+- Do not edit files that another open PR is changing. A change to `shared/` interfaces (Attestation, EIP-712 domain, function signatures, events) goes in its own small PR.
+- Steps that need a human (faucets, CAPTCHAs, logins, making the repo public) are listed in `docs/PLAN.md`; stop and ask for them instead of working around them.
 
-PRs and merge order (one branch per PR, squash merge, rebase on `origin/main` before opening):
+PR order (details and commits in `docs/PLAN.md`): PR-0 `chore/scaffold` → PR-1 `feat/contract-core` → PR-2 `feat/slashing` → PR-3 `feat/deploy` → PR-4 `feat/seller-agent` (can start right after PR-0) → PR-5 `feat/buyer-agent` → PR-6 `feat/dashboard` → PR-7 `feat/erc8004` (optional) → PR-8 `docs/demo`.
 
-1. PR-0 `chore/scaffold` (Mustafa): scaffold + `shared/` interfaces (sections 6.1, 6.2, 6.7)
-2. PR-1 `feat/contract-core` (Mustafa): stake, withdraw, EIP-712 verify, tests
-3. PR-2 `feat/seller-agent` (Emre): x402 server, mock data, signing, `LIE` mode
-4. PR-3 `feat/deploy-v1` (Mustafa): testnet deploy, ABI + `deployments.json`. **Checkpoint 1:** signed price returned + contract deployed
-5. PR-4 `feat/slashing` (Mustafa): `submitBatch`, median, slash, events, redeploy
-6. PR-5 `feat/buyer-agent` (Emre): cross-check, `submitBatch`, swarm. **Checkpoint 2:** end-to-end flow; the liar gets slashed
-7. PR-6 `feat/dashboard` (Emre): live UI. **Checkpoint 3: feature freeze (T+4:15)**
-8. PR-7 `feat/erc8004` (Mustafa, optional): forward results to an ERC-8004 reputation registry
-9. PR-8 `docs/demo` (Emre): README, demo script, backup video notes
-
-Commit style: `feat(contracts): ...`, `feat(seller): ...`, `fix(dashboard): ...`. Never commit `.env`.
+One branch per PR, rebase on `origin/main` before opening, squash merge, no direct pushes to `main`. Commit style: `feat(contracts): ...`, `feat(seller): ...`, `fix(dashboard): ...`. Never commit `.env`.
 
 ## 8. Cut plan (if behind schedule)
 
-- If checkpoint 1 slips past T+2:00: replace x402 with a mocked payment step; keep signatures and slashing.
-- If checkpoint 2 slips past T+4:00: drop PR-7 entirely; replace the dashboard with explorer links and terminal output.
+- If x402 is not working by T+2:45 (or after a 30-minute time box): replace it with a mocked payment step; keep signatures and slashing.
+- If checkpoint 2 (end to end, liar slashed) slips past T+3:45: drop PR-7 entirely; replace the dashboard with explorer links and terminal output.
 - **Never cut:** signed prices, on-chain slashing, the live "liar loses stake" moment.
 
 ## 9. Known limitations (be honest about these; never claim otherwise)
