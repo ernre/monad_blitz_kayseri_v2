@@ -23,13 +23,13 @@ This replaces the two-person split in the original task plan. There are no owner
 ## Dependency graph
 
 ```
-PR-0 scaffold ──► PR-1 contract core ──► PR-2 slashing ──► PR-3 deploy ──► PR-5 buyer ──► PR-6 dashboard ──► PR-8 docs
+PR-0 scaffold ──► PR-1 contract core ──► PR-2 slashing ──► PR-3 deploy ──► PR-5 buyer ──► PR-6 dashboard ──► PR-7 voice ──► PR-8 docs
       │                                                        │
       └──────────────► PR-4 seller agent ──────────────────────┘ (PR-5 needs PR-3 and PR-4)
-                                                   PR-2 ──► PR-7 ERC-8004 (optional)
+                                                   PR-2 ──► PR-9 ERC-8004 (stretch)
 ```
 
-With one developer, build them in number order. With two, the second person can take **PR-4** as soon as PR-0 is merged, and **PR-6** as soon as PR-3 is merged.
+With one developer, build them in number order. With two, the second person can take **PR-4** as soon as PR-0 is merged, **PR-6** as soon as PR-3 is merged, and **PR-7** commit 2 (agent setup script) at any time.
 
 ## PRs and commits
 
@@ -71,7 +71,7 @@ Done when: the contract is on Monad testnet, the explorer shows it, and three se
 
 ### PR-4 `feat/seller-agent` (50 min, after PR-0)
 
-1. `feat(seller): add mock Turkish e-commerce price dataset and productKey helper`
+1. `feat(seller): add mock Turkish e-commerce price dataset` (the productKey helper already exists in `shared/productKey.ts`)
 2. `feat(seller): serve signed attestations from GET /price` (no payment yet)
 3. `feat(seller): add LIE mode and a start script for ports 4001-4003`
 4. `feat(seller): require x402 payment through the Monad facilitator` (needs H2)
@@ -86,24 +86,34 @@ Commit 4 is the riskiest one (package names and the facilitator must be verified
 
 Done when: one command runs a round and the liar's stake drops on-chain. **Checkpoint 2 (T+3:25).**
 
-### PR-6 `feat/dashboard` (50 min, after PR-3)
+### PR-6 `feat/dashboard` (40 min, after PR-3)
 
 1. `feat(dashboard): scaffold Next.js app reading ABI and deployments`
 2. `feat(dashboard): show live batch feed, stake bars and compensation counter`
 3. `feat(dashboard): add the "if this ran on Ethereum" estimate panel`
 
-Done when: running the swarm visibly shrinks the liar's stake bar. **Checkpoint 3: feature freeze (T+4:15).**
+Done when: running the swarm visibly shrinks the liar's stake bar. **Checkpoint 3: core complete (T+4:05).**
 
-### PR-7 `feat/erc8004` (optional, 45 min, after PR-2)
+### PR-7 `feat/voice` (35 min, after PR-5 and PR-6, needs H5)
 
-1. `feat(contracts): forward verify and slash results to an ERC-8004 reputation registry`
+A Turkish voice assistant built on the ElevenLabs Agents Platform. A user asks out loud, for example "Trendyol'da iPhone 16 128 GB kaç para?". The buyer agent then pays three sellers over x402 and the contract cross-checks the answers. The assistant reads back the verified price and says whether a lying seller was slashed. Spec: `AGENTS.md` 6.7.
 
-Only if checkpoint 3 is reached early. Never merged after feature freeze.
+1. `feat(buyer): expose a local HTTP API for one verified round` (`GET /products`, `POST /round` with a free-text product query; listens on localhost only)
+2. `feat(voice): add script that creates the ElevenLabs agent and its client tool` (`pnpm voice:setup`; writes `ELEVENLABS_AGENT_ID` to `.env`)
+3. `feat(dashboard): add voice panel with a signed-URL route and the price client tool`
+
+Done when: a spoken question produces a spoken verified price, and the round shows up in the live feed. **Time box: 35 minutes. If it is not working by T+4:40, drop it**; the core demo does not depend on it. **Feature freeze: T+4:40.**
 
 ### PR-8 `docs/demo` (20 min, after PR-5 and PR-6)
 
 1. `docs: add README with setup and run steps`
 2. `docs: add demo script and pitch notes`
+
+### PR-9 `feat/erc8004` (stretch, 45 min, after PR-2)
+
+1. `feat(contracts): forward verify and slash results to an ERC-8004 reputation registry`
+
+Only if everything above is merged with time to spare. Never merged after feature freeze.
 
 ## Human-only steps
 
@@ -112,9 +122,11 @@ These need a person (faucets have CAPTCHAs or logins, and some choices are yours
 | Step | When | What |
 |---|---|---|
 | H1 | Right after PR-0 | Get testnet MON from the Monad faucet for the five addresses the wallet script prints |
-| H2 | Before PR-4 commit 4 | Get testnet USDC for the buyer address (x402 payments) |
+| H2 | Before PR-4 commit 4 | Get testnet USDC for the buyer address from https://faucet.circle.com (USDC, Monad Testnet; 1 USDC per 2 hours, enough for ~330 rounds of 3 queries) |
 | H3 | Each PR | Review or merge (see rule 6) |
 | H4 | Before judging | Make the GitHub repo public, record the backup demo video, run the demo |
+| H5 | Before PR-7 | Create an ElevenLabs API key (if you restrict its scopes, allow the Agents / Conversational AI endpoints) and paste it into `.env` as `ELEVENLABS_API_KEY` yourself. Never paste it into a chat or commit it |
+| H6 | Demo | Allow the browser microphone for the dashboard; use a headset or a quiet spot so the venue noise does not trigger the agent |
 
 ## Checkpoints and cuts
 
@@ -122,7 +134,8 @@ These need a person (faucets have CAPTCHAs or logins, and some choices are yours
 |---|---|---|
 | 1: contract deployed, sellers staked | T+1:55 | Stop polishing tests beyond the required eight; deploy what passes |
 | x402 working | T+2:45 | Replace x402 with a mocked payment step; keep signatures and slashing |
-| 2: end to end, liar slashed | T+3:25 | Past T+3:45: drop PR-7; dashboard becomes explorer links plus terminal output |
-| 3: feature freeze | T+4:15 | Nothing new after this; only fixes, docs and demo practice |
+| 2: end to end, liar slashed | T+3:25 | Past T+3:45: drop PR-7 and PR-9; dashboard becomes explorer links plus terminal output |
+| 3: core complete (dashboard live) | T+4:05 | Past T+4:15: drop PR-7 (voice) and go straight to docs and demo practice |
+| Feature freeze | T+4:40 | Nothing new after this; only fixes, docs and demo practice |
 
 **Never cut:** signed prices, on-chain slashing, the live "liar loses stake" moment.

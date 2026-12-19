@@ -45,10 +45,13 @@ FiyatMühür is a network where **AI agents buy verified Turkish e-commerce pric
 |---|---|
 | Testnet chain ID | `10143` (CAIP-2: `eip155:10143`) |
 | Mainnet chain ID | `143` (CAIP-2: `eip155:143`) |
-| Testnet RPC | `https://testnet-rpc.monad.xyz` — VERIFY at docs.monad.xyz |
-| Faucet | `https://faucet.monad.xyz` — VERIFY |
-| Explorer (testnet) | VERIFY at docs.monad.xyz (network information page) |
+| Testnet RPC | `https://testnet-rpc.monad.xyz` (20 rps; verified live). Alternatives: `https://rpc-testnet.monadinfra.com`, `https://rpc.ankr.com/monad_testnet` |
+| Faucet (MON) | `https://faucet.monad.xyz` |
+| Explorer (testnet) | `https://testnet.monadvision.com`, `https://testnet.monadscan.com` |
+| Testnet USDC (x402) | `0x534b2f3A21130d7a60830c2Df862319e593943A3`, 6 decimals, EIP-712 domain name `"USDC"`, version `"2"`. Faucet: `https://faucet.circle.com` (1 USDC per address every 2 hours) |
 | Native token | MON |
+
+Values verified on 2026-12-19 against docs.monad.xyz (testnet page and x402 guide) and the live RPC. They also live in `shared/constants.ts` and `.env.example`.
 
 **We deploy to testnet only.**
 
@@ -86,13 +89,13 @@ x402 revives HTTP status code **402 Payment Required** for per-request payments 
 1. Client requests a resource: `GET /price?productKey=0x...`
 2. Server responds **402** with payment requirements: scheme (`exact`), network (`eip155:10143`), asset (USDC contract address), amount (atomic units), `payTo` (seller address), and timeout.
 3. Client signs a payment authorization. For USDC this is an **EIP-3009 `transferWithAuthorization`** signature: gasless for the client.
-4. Client retries the request with the payment payload in a header. The header name differs between x402 versions (v1: `X-PAYMENT`). **VERIFY** against the version of the library you install.
+4. Client retries the request with the payment payload in a header. **The Monad facilitator supports x402 v2 only.** v2 headers: `PAYMENT-REQUIRED` (base64, on the 402 response), `PAYMENT-SIGNATURE` (client retry), `PAYMENT-RESPONSE` (on success). v1's `X-PAYMENT` does not apply.
 5. Server (via middleware) calls the facilitator: `POST /verify`, then `POST /settle`. The facilitator submits the transfer on-chain and pays gas.
 6. **Only after settlement succeeds** does the server return **200** with the data (and a payment-response header).
 
-**Monad x402 facilitator:** `https://x402-facilitator.molandak.org`, endpoints `GET /supported`, `POST /verify`, `POST /settle`. Testnet and mainnet. Call `GET /supported` first to learn the **supported networks, schemes and asset addresses**. Do not guess the testnet USDC address; read it from `/supported` or docs.monad.xyz/guides/x402.
+**Monad x402 facilitator:** `https://x402-facilitator.molandak.org`, endpoints `GET /supported`, `POST /verify`, `POST /settle`. Testnet and mainnet. `GET /supported` lists `exact` (and `upto`, `batch-settlement`) for `eip155:10143`, x402 version 2. It does **not** list asset addresses; the testnet USDC address is in section 3.2.
 
-**Libraries:** use the official x402 TypeScript packages (server middleware for Express, client wrapper for fetch/axios). Package names changed between versions; **VERIFY the current names and API** in docs.monad.xyz/guides/x402 and the x402 repository before installing. Configure the middleware with the Monad facilitator URL, not the default Coinbase one (Coinbase's does not support Monad testnet).
+**Libraries (x402 v2, `@x402/*` scope):** server `@x402/express` + `@x402/core` + `@x402/evm` (`x402ResourceServer`, `HTTPFacilitatorClient` from `@x402/core/server`, `ExactEvmScheme` from `@x402/evm/exact/server`); client `@x402/fetch` (`wrapFetchWithPayment`) + `x402Client` from `@x402/core/client` + `ExactEvmScheme` from `@x402/evm`. Use `@x402/evm >= 2.22.0`. **Testnet has no built-in USDC entry in `@x402/evm`:** the server needs a custom money parser that converts `"$0.001"` to atomic units (6 decimals) and returns `asset` = testnet USDC with `extra: { name: "USDC", version: "2" }`. The Monad guide's examples use Next.js (`@x402/next`); the Express middleware API must still be checked against the installed package. Configure the Monad facilitator URL, not the default Coinbase one (Coinbase's does not support Monad testnet).
 
 **Security rule:** a seller agent must **never** treat a seen `Transfer` event as proof of payment (spoofed transfers exist). Proof of payment is the facilitator's successful settle response for the exact amount, asset and `payTo`.
 
@@ -104,6 +107,7 @@ x402 revives HTTP status code **402 Payment Required** for per-request payments 
 | Contracts | Solidity `^0.8.24`, **Foundry** (forge, cast, anvil), OpenZeppelin Contracts v5 (`ECDSA`, `EIP712`, `SafeERC20`, `IERC20`) |
 | Agents | TypeScript, Express, **viem** (signing, contract calls, `signTypedData`), x402 server and client packages, `dotenv` |
 | Dashboard | Next.js (App Router) + TypeScript, viem (`watchContractEvent` / `getLogs`), simple CSS or Tailwind |
+| Voice | ElevenLabs Agents Platform: `@elevenlabs/react` in the dashboard, REST API (`xi-api-key` header) for setup and signed URLs |
 | Data | `agents/seller/data/prices.json` mock dataset (Turkish e-commerce products). Live scraping is optional and must never block the demo |
 | Tests | `forge test` for contracts; minimal script-level tests for agents |
 
@@ -222,16 +226,38 @@ Hard rules:
 - An "If this ran on Ethereum" panel: same query count × ~12 s blocks and an illustrative per-tx gas cost. Label it clearly as an estimate.
 - The demo moment: the liar's stake bar visibly shrinks and the buyer's compensation counter rises.
 
-### 6.7 Configuration (`shared/constants.ts`, `.env.example`)
+### 6.7 Voice assistant (PR-7, optional, time-boxed)
+
+A Turkish voice front end for the buyer agent, built on the **ElevenLabs Agents Platform**. It is a demo layer on top of the core flow: if it breaks, the demo still runs from the dashboard and terminal.
+
+Flow: the user speaks in the dashboard's voice panel → the ElevenLabs agent understands the product and calls the **client tool** `get_verified_price({ query })` → the tool (running in the dashboard page) calls the dashboard route `POST /api/round` → that route calls the buyer agent's local API (`POST /round`) → the buyer pays three sellers over x402, verifies the signatures and calls `submitBatch` → the result goes back to the agent, which says the verified median price in TL, how many sellers agreed, and whether a seller was slashed and how much compensation the buyer received.
+
+Verified facts (elevenlabs.io/docs/eleven-agents, checked 2026-12-19):
+- Packages: `@elevenlabs/react` (1.26.x; re-exports `@elevenlabs/client`). `useConversation({ clientTools })` and `conversation.startSession({ signedUrl })` (or `agentId` for public agents, `conversationToken` for WebRTC).
+- Client tools: keys in `clientTools` must match the tool name on the agent (case-sensitive); the handler gets one object of the declared parameters; its return value is sent back to the agent. The tool must be declared with `expects_response: true` ("Wait for response") or the agent will not wait for the result. Tool JSON: `{ "type": "client", "name", "description", "expects_response", "parameters": { JSON schema } }`; tools are attached via `conversation_config.agent.prompt.tool_ids`.
+- Private agent: the server calls `GET https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=...` with header `xi-api-key`; the response has `signed_url` (expires after 15 minutes). The API key never reaches the browser.
+- Create agent: `POST https://api.elevenlabs.io/v1/convai/agents/create` with `conversation_config.agent.{ first_message, language, prompt.{ prompt, tool_ids } }` and `conversation_config.tts.model_id`; returns `agent_id`.
+- Turkish: language `"tr"`. Use a multilingual TTS model (`eleven_v4_turbo`, the default, or `eleven_flash_v2_5` / `eleven_multilingual_v2`); `eleven_flash_v2` is English only.
+- **VERIFY before coding:** the REST path for creating a tool (`tools/create` reference) and the exact accepted `connectionType` values.
+
+Rules:
+- `ELEVENLABS_API_KEY` lives only in `.env` and is read only by server code (setup script, Next.js route handler). Never log it, never send it to the browser.
+- The buyer's local API listens on `127.0.0.1` only; it spends the buyer's USDC and MON.
+- Client tool results are not trusted for anything on-chain; all verification happens in the contract.
+- Prompt the agent to speak prices in Turkish lira (kuruş ÷ 100), to say "doğrulanmış fiyat" only for the on-chain median, and to never claim lying is impossible (section 9).
+
+### 6.8 Configuration (`shared/constants.ts`, `.env.example`)
 
 ```
 MIN_SOURCES=3  MAX_SOURCES=5  WINDOW=300  THRESHOLD_BPS=200  SLASH_BPS=1000
 MIN_STAKE=10 USDC (atomic units per token decimals)
 SELLER_PORTS=4001,4002,4003
-RPC_URL=<VERIFY>   CHAIN_ID=10143
-FACILITATOR_URL=https://x402-facilitator.molandak.org
+RPC_URL=https://testnet-rpc.monad.xyz   CHAIN_ID=10143
+FACILITATOR_URL=https://x402-facilitator.molandak.org   USDC_ADDRESS=0x534b2f3A21130d7a60830c2Df862319e593943A3
 DEPLOYER_PK=  BUYER_PK=  SELLER_PK_1=  SELLER_PK_2=  SELLER_PK_3=
 ```
+
+`pnpm wallets` creates `.env` and generates any empty keys (printing addresses only); `pnpm balances` shows MON and USDC per role. `shared/productKey.ts` builds product keys for both sellers and buyers.
 
 The contract constants are compile-time; the TS constants must match them.
 
@@ -244,14 +270,15 @@ Rules for you (the AI agent):
 - Do not edit files that another open PR is changing. A change to `shared/` interfaces (Attestation, EIP-712 domain, function signatures, events) goes in its own small PR.
 - Steps that need a human (faucets, CAPTCHAs, logins, making the repo public) are listed in `docs/PLAN.md`; stop and ask for them instead of working around them.
 
-PR order (details and commits in `docs/PLAN.md`): PR-0 `chore/scaffold` → PR-1 `feat/contract-core` → PR-2 `feat/slashing` → PR-3 `feat/deploy` → PR-4 `feat/seller-agent` (can start right after PR-0) → PR-5 `feat/buyer-agent` → PR-6 `feat/dashboard` → PR-7 `feat/erc8004` (optional) → PR-8 `docs/demo`.
+PR order (details and commits in `docs/PLAN.md`): PR-0 `chore/scaffold` → PR-1 `feat/contract-core` → PR-2 `feat/slashing` → PR-3 `feat/deploy` → PR-4 `feat/seller-agent` (can start right after PR-0) → PR-5 `feat/buyer-agent` → PR-6 `feat/dashboard` → PR-7 `feat/voice` (time-boxed) → PR-8 `docs/demo` → PR-9 `feat/erc8004` (stretch).
 
 One branch per PR, rebase on `origin/main` before opening, squash merge, no direct pushes to `main`. Commit style: `feat(contracts): ...`, `feat(seller): ...`, `fix(dashboard): ...`. Never commit `.env`.
 
 ## 8. Cut plan (if behind schedule)
 
 - If x402 is not working by T+2:45 (or after a 30-minute time box): replace it with a mocked payment step; keep signatures and slashing.
-- If checkpoint 2 (end to end, liar slashed) slips past T+3:45: drop PR-7 entirely; replace the dashboard with explorer links and terminal output.
+- If checkpoint 2 (end to end, liar slashed) slips past T+3:45: drop PR-7 (voice) and PR-9 (ERC-8004); replace the dashboard with explorer links and terminal output.
+- If the dashboard is not live by T+4:15, drop PR-7 (voice). Voice is time-boxed to 35 minutes and frozen at T+4:40.
 - **Never cut:** signed prices, on-chain slashing, the live "liar loses stake" moment.
 
 ## 9. Known limitations (be honest about these; never claim otherwise)

@@ -1,0 +1,23 @@
+{
+  "name": "fiyatmuhur",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "wallets": "tsx scripts/wallets.ts",
+    "balances": "tsx scripts/wallets.ts --balances",
+    "typecheck": "pnpm -r --if-present typecheck && tsc -p tsconfig.json",
+    "test": "pnpm -r --if-present test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "@fiyatmuhur/shared": "workspace:*",
+    "viem": "^2.58.14"
+  }
+}
