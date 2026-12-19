@@ -3,6 +3,8 @@ pragma solidity ^0.8.24;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 
 /// @title PriceMarket (FiyatMühür)
 /// @notice Seller agents lock collateral and sign prices. Buyers submit signed prices from several sellers;
@@ -10,8 +12,18 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 /// @dev No owner, no admin, no upgrades, no pause: every parameter is a constant.
 ///      State is kept per seller (one struct each) so that unrelated queries do not touch the same storage
 ///      slots, which matters for Monad's parallel execution and page-based storage pricing.
-contract PriceMarket {
+contract PriceMarket is EIP712 {
     using SafeERC20 for IERC20;
+
+    /// @notice A price signed by a seller ("seal"). Mirrors shared/types.ts.
+    struct Attestation {
+        bytes32 productKey; // keccak256("site:productCode:variant")
+        uint256 price; // kuruş
+        uint64 timestamp; // unix seconds
+        address seller; // signer
+        address buyer; // only this address may submit the attestation
+        uint256 nonce; // unique per seller
+    }
 
     struct SellerInfo {
         uint256 stake;
@@ -29,6 +41,11 @@ contract PriceMarket {
     uint256 public constant MIN_STAKE = 10e6; // 10 tokens with 6 decimals
     uint256 public constant WITHDRAW_LOCK = 1 hours; // after the last slash
 
+    /// @dev Must equal ATTESTATION_TYPE in shared/eip712.ts.
+    bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
+        "Attestation(bytes32 productKey,uint256 price,uint64 timestamp,address seller,address buyer,uint256 nonce)"
+    );
+
     IERC20 public immutable stakeToken;
 
     mapping(address seller => SellerInfo) public sellers;
@@ -40,7 +57,7 @@ contract PriceMarket {
     error InsufficientStake(uint256 available, uint256 requested);
     error StakeLocked(uint256 unlocksAt);
 
-    constructor(IERC20 token) {
+    constructor(IERC20 token) EIP712("FiyatMuhur", "1") {
         stakeToken = token;
     }
 
@@ -68,5 +85,23 @@ contract PriceMarket {
     /// @notice Current stake of `seller` (dashboard helper).
     function stakeOf(address seller) external view returns (uint256) {
         return sellers[seller].stake;
+    }
+
+    /// @notice EIP-712 digest of an attestation for this contract and chain.
+    function hashAttestation(Attestation calldata a) public view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(abi.encode(ATTESTATION_TYPEHASH, a.productKey, a.price, a.timestamp, a.seller, a.buyer, a.nonce))
+        );
+    }
+
+    /// @notice True if `signature` is a valid signature of `a` by `a.seller`. Never reverts.
+    function isValidAttestation(Attestation calldata a, bytes calldata signature) public view returns (bool) {
+        (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecover(hashAttestation(a), signature);
+        return err == ECDSA.RecoverError.NoError && signer == a.seller;
+    }
+
+    /// @notice EIP-712 domain separator (exposed for off-chain checks).
+    function domainSeparator() external view returns (bytes32) {
+        return _domainSeparatorV4();
     }
 }
