@@ -161,10 +161,12 @@ State (per-address, struct-packed for MIP-8 and parallel execution):
 
 ```solidity
 struct SellerInfo {
-    uint256 stake;
+    uint256 stake;             // includes a pending withdrawal (still slashable)
     uint64  lastSlashedAt;
     uint32  verifiedCount;
     uint32  slashedCount;
+    uint64  withdrawableAt;    // 0 = no pending withdrawal
+    uint256 pendingWithdrawal;
 }
 mapping(address => SellerInfo) public sellers;
 mapping(address => mapping(uint256 => bool)) public usedNonce; // seller => nonce => used
@@ -176,14 +178,18 @@ Functions:
 | Function | Behavior |
 |---|---|
 | `stake(uint256 amount)` | `safeTransferFrom` the stake token from the seller; add it to `sellers[msg.sender].stake`; emit `Staked` |
-| `withdraw(uint256 amount)` | Return unlocked stake. Keep it simple: allowed if `block.timestamp > lastSlashedAt + 1 hours` |
-| `submitBatch(Attestation[] calldata atts, bytes[] calldata sigs)` | See below |
+| `requestWithdraw(uint256 amount)` | Start unbonding `amount` (≤ stake); it stays in `stake` and slashable for `UNBONDING` (10 min, > `WINDOW`). A new request replaces the old one. Emit `WithdrawRequested` |
+| `withdraw()` | After `UNBONDING`, and not within `WITHDRAW_LOCK` (1 h) of the last slash: pay out the requested amount, or what is left if slashed meanwhile. Emit `Withdrawn` |
+| `submitBatch(Attestation[] calldata atts, bytes[] calldata sigs) returns (uint256 median, uint256 compensation)` | See below |
 | `stakeOf(address)` | View helper for the dashboard |
+| `hashAttestation`, `isValidAttestation`, `domainSeparator` | EIP-712 views; `isValidAttestation` never reverts (buyer can pre-check off-chain) |
+
+Why unbonding: with an instant withdraw, a lying seller could pull its stake after signing and before the buyer submits; the batch would then revert ("seller not staked") and nobody would be slashed.
 
 `submitBatch` rules, in order (revert with custom errors):
 
 1. `atts.length >= MIN_SOURCES` (3) and `<= MAX_SOURCES` (5); `atts.length == sigs.length`.
-2. All attestations have the same `productKey`, `buyer == msg.sender`, and timestamps within `WINDOW` (300 s) of each other and not in the future.
+2. All attestations have the same `productKey`, `buyer == msg.sender`, and timestamps not in the future and at most `WINDOW` (300 s) old (which also keeps them within `WINDOW` of each other).
 3. Sellers are distinct; each has `stake >= MIN_STAKE`.
 4. Each signature recovers to `att.seller` (OpenZeppelin `EIP712._hashTypedDataV4` + `ECDSA.recover`); each `(seller, nonce)` is unused, then marked used.
 5. Compute the **median** on-chain: copy prices to memory, insertion sort (n ≤ 5), take the middle (for even n, the lower-middle).
@@ -194,9 +200,15 @@ Events:
 
 ```solidity
 event Staked(address indexed seller, uint256 amount);
+event WithdrawRequested(address indexed seller, uint256 amount, uint256 withdrawableAt);
+event Withdrawn(address indexed seller, uint256 amount);
 event BatchVerified(bytes32 indexed productKey, uint256 median, uint256 count);
 event Slashed(address indexed seller, address indexed buyer, uint256 amount, uint256 deviationBps);
 ```
+
+Errors (custom, with the index of the offending attestation where relevant): `BadSourceCount`, `LengthMismatch`, `MixedProduct`, `WrongBuyer`, `FutureTimestamp`, `StaleAttestation`, `DuplicateSeller`, `SellerNotStaked`, `BadSignature`, `NonceUsed`, `ZeroMedian`, plus `ZeroAmount`, `InsufficientStake`, `StakeLocked`, `NoPendingWithdrawal`, `StillUnbonding`.
+
+Gas (forge gas report): `submitBatch` ≈ 99k for an honest 3-source batch, up to ≈ 370k for 5 sources with slashing. Always use `estimateGas` + 7.5%.
 
 Hard rules:
 - **No owner, no admin, no upgradeability, no pause.** Constants are immutable. (Answer to the Echo Protocol admin-key exploit.)
@@ -249,7 +261,7 @@ Rules:
 ### 6.8 Configuration (`shared/constants.ts`, `.env.example`)
 
 ```
-MIN_SOURCES=3  MAX_SOURCES=5  WINDOW=300  THRESHOLD_BPS=200  SLASH_BPS=1000
+MIN_SOURCES=3  MAX_SOURCES=5  WINDOW=300  THRESHOLD_BPS=200  SLASH_BPS=1000  UNBONDING=600  WITHDRAW_LOCK=3600
 MIN_STAKE=10 USDC (atomic units per token decimals)
 SELLER_PORTS=4001,4002,4003
 RPC_URL=https://testnet-rpc.monad.xyz   CHAIN_ID=10143
