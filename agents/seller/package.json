@@ -1,0 +1,24 @@
+{
+  "name": "@fiyatmuhur/seller",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "start:all": "tsx src/start-all.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@fiyatmuhur/shared": "workspace:*",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "viem": "^2.58.14"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3"
+  }
+}
