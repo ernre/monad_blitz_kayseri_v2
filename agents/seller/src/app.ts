@@ -1,4 +1,4 @@
-import express, { type Express, type RequestHandler } from "express";
+import express, { type Express, type Request, type RequestHandler } from "express";
 import { getAddress, isAddress, isHex, type Address, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { signPrice } from "./attest";
@@ -15,6 +15,8 @@ export type SellerAppOptions = {
   info?: Record<string, unknown>;
   /** Middleware run before /price (x402 payment). */
   paywall?: RequestHandler;
+  /** Who paid for this request; when set, the `buyer` param must equal it (else 403, and nothing is settled). */
+  payer?: (req: Request) => Address | undefined;
 };
 
 export function createApp(opts: SellerAppOptions): Express {
@@ -68,6 +70,15 @@ export function createApp(opts: SellerAppOptions): Express {
 
   app.get("/price", ...handlers, async (req, res, next) => {
     try {
+      const buyer = getAddress(String(req.query.buyer));
+      if (opts.payer) {
+        const payer = opts.payer(req);
+        if (!payer || payer !== buyer) {
+          // >= 400: the paywall sends this without settling, so the buyer is not charged.
+          res.status(403).json({ error: "buyer must be the paying address", payer: payer ?? null });
+          return;
+        }
+      }
       const entry = opts.catalog.get(String(req.query.productKey) as Hex)!;
       const signed = await signPrice({
         account: opts.account,
@@ -75,7 +86,7 @@ export function createApp(opts: SellerAppOptions): Express {
         chainId: opts.chainId,
         entry,
         price: opts.quote(entry),
-        buyer: getAddress(String(req.query.buyer)),
+        buyer,
       });
       res.json(signed);
     } catch (err) {
