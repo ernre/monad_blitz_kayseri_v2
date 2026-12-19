@@ -1,0 +1,23 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.30"
+# Conservative target that Monad supports.
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+remappings = [
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]
+# The deploy step writes shared/deployments.json and the ABI.
+fs_permissions = [{ access = "read-write", path = "../shared" }]
+
+[rpc_endpoints]
+monad_testnet = "${RPC_URL}"
+
+[fmt]
+line_length = 110
