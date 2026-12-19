@@ -64,33 +64,58 @@ contract PriceMarketTest is Test {
 
     // ------------------------------------------------------------- withdrawal
 
-    function test_withdraw_returnsTokensWhenNeverSlashed() public {
+    function test_withdraw_afterUnbondingReturnsTokens() public {
         vm.startPrank(sellerA);
         market.stake(20e6);
         vm.expectEmit(true, false, false, true, address(market));
+        emit PriceMarket.WithdrawRequested(sellerA, 5e6, block.timestamp + market.UNBONDING());
+        market.requestWithdraw(5e6);
+
+        // Still counted (and slashable) while unbonding.
+        assertEq(market.stakeOf(sellerA), 20e6);
+
+        vm.warp(block.timestamp + market.UNBONDING());
+        vm.expectEmit(true, false, false, true, address(market));
         emit PriceMarket.Withdrawn(sellerA, 5e6);
-        market.withdraw(5e6);
+        market.withdraw();
         vm.stopPrank();
 
         assertEq(market.stakeOf(sellerA), 15e6);
         assertEq(token.balanceOf(sellerA), 85e6);
     }
 
-    function test_withdraw_revertsAboveStake() public {
+    function test_withdraw_revertsWhileUnbonding() public {
         vm.startPrank(sellerA);
         market.stake(20e6);
-        vm.expectRevert(abi.encodeWithSelector(PriceMarket.InsufficientStake.selector, 20e6, 21e6));
-        market.withdraw(21e6);
+        market.requestWithdraw(5e6);
+        uint256 at = block.timestamp + market.UNBONDING();
+        vm.warp(at - 1);
+        vm.expectRevert(abi.encodeWithSelector(PriceMarket.StillUnbonding.selector, at));
+        market.withdraw();
         vm.stopPrank();
     }
 
-    function test_withdraw_revertsOnZero() public {
+    function test_withdraw_revertsWithoutRequest() public {
         vm.prank(sellerA);
-        vm.expectRevert(PriceMarket.ZeroAmount.selector);
-        market.withdraw(0);
+        vm.expectRevert(PriceMarket.NoPendingWithdrawal.selector);
+        market.withdraw();
     }
 
-    // The lock after a slash is tested with submitBatch in PR-2 (feat/slashing).
+    function test_requestWithdraw_revertsAboveStake() public {
+        vm.startPrank(sellerA);
+        market.stake(20e6);
+        vm.expectRevert(abi.encodeWithSelector(PriceMarket.InsufficientStake.selector, 20e6, 21e6));
+        market.requestWithdraw(21e6);
+        vm.stopPrank();
+    }
+
+    function test_requestWithdraw_revertsOnZero() public {
+        vm.prank(sellerA);
+        vm.expectRevert(PriceMarket.ZeroAmount.selector);
+        market.requestWithdraw(0);
+    }
+
+    // Slashing during unbonding and the lock after a slash are tested with submitBatch below.
 
     // -------------------------------------------------------------- signatures
 

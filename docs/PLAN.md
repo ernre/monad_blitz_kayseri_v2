@@ -57,7 +57,8 @@ Done when: `forge test` passes.
 
 1. `feat(contracts): validate batches in submitBatch` (source count, same productKey, buyer == msg.sender, time window, distinct staked sellers, signatures, nonces)
 2. `feat(contracts): compute on-chain median and slash deviating sellers` (insertion sort, threshold, 10% slash paid to buyer, events)
-3. `test(contracts): add the required submitBatch tests` (all eight cases in `AGENTS.md` 6.3)
+3. `feat(contracts): add withdrawal unbonding so stake stays slashable` (added: without it a liar could withdraw before the buyer submits)
+4. `test(contracts): add the required submitBatch tests` (all eight cases in `AGENTS.md` 6.3)
 
 Done when: `forge test` passes, including "one liar slashed and buyer receives exactly the slashed amount".
 

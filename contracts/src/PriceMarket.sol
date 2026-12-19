@@ -26,10 +26,12 @@ contract PriceMarket is EIP712 {
     }
 
     struct SellerInfo {
-        uint256 stake;
+        uint256 stake; // includes any pending withdrawal: it stays slashable until withdrawn
         uint64 lastSlashedAt;
         uint32 verifiedCount;
         uint32 slashedCount;
+        uint64 withdrawableAt; // 0 = no pending withdrawal
+        uint256 pendingWithdrawal;
     }
 
     // --- Parameters (must match shared/constants.ts) ---
@@ -40,6 +42,9 @@ contract PriceMarket is EIP712 {
     uint256 public constant SLASH_BPS = 1000; // 10% of stake
     uint256 public constant MIN_STAKE = 10e6; // 10 tokens with 6 decimals
     uint256 public constant WITHDRAW_LOCK = 1 hours; // after the last slash
+    /// @dev Longer than WINDOW, so every attestation a seller signed before requesting a withdrawal
+    ///      expires while the stake is still slashable.
+    uint256 public constant UNBONDING = 10 minutes;
 
     /// @dev Must equal ATTESTATION_TYPE in shared/eip712.ts.
     bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
@@ -49,13 +54,32 @@ contract PriceMarket is EIP712 {
     IERC20 public immutable stakeToken;
 
     mapping(address seller => SellerInfo) public sellers;
+    mapping(address seller => mapping(uint256 nonce => bool)) public usedNonce;
 
     event Staked(address indexed seller, uint256 amount);
+    event WithdrawRequested(address indexed seller, uint256 amount, uint256 withdrawableAt);
     event Withdrawn(address indexed seller, uint256 amount);
+    event BatchVerified(bytes32 indexed productKey, uint256 median, uint256 count);
+    event Slashed(address indexed seller, address indexed buyer, uint256 amount, uint256 deviationBps);
 
     error ZeroAmount();
     error InsufficientStake(uint256 available, uint256 requested);
     error StakeLocked(uint256 unlocksAt);
+    error NoPendingWithdrawal();
+    error StillUnbonding(uint256 withdrawableAt);
+
+    // submitBatch errors; `index` is the position of the offending attestation.
+    error BadSourceCount(uint256 count);
+    error LengthMismatch(uint256 attestations, uint256 signatures);
+    error MixedProduct(uint256 index);
+    error WrongBuyer(uint256 index);
+    error FutureTimestamp(uint256 index);
+    error StaleAttestation(uint256 index);
+    error DuplicateSeller(uint256 index);
+    error SellerNotStaked(uint256 index);
+    error BadSignature(uint256 index);
+    error NonceUsed(uint256 index);
+    error ZeroMedian();
 
     constructor(IERC20 token) EIP712("FiyatMuhur", "1") {
         stakeToken = token;
@@ -69,17 +93,110 @@ contract PriceMarket is EIP712 {
         stakeToken.safeTransferFrom(msg.sender, address(this), amount);
     }
 
-    /// @notice Withdraw stake. Not allowed within WITHDRAW_LOCK of the seller's last slash.
-    function withdraw(uint256 amount) external {
+    /// @notice Start withdrawing `amount`. It can be taken out with withdraw() after UNBONDING; until then
+    ///         it stays in `stake` and can still be slashed. A new request replaces the previous one.
+    function requestWithdraw(uint256 amount) external {
         if (amount == 0) revert ZeroAmount();
         SellerInfo storage s = sellers[msg.sender];
+        if (amount > s.stake) revert InsufficientStake(s.stake, amount);
+        uint256 at = block.timestamp + UNBONDING;
+        s.pendingWithdrawal = amount;
+        s.withdrawableAt = uint64(at);
+        emit WithdrawRequested(msg.sender, amount, at);
+    }
+
+    /// @notice Complete a requested withdrawal once UNBONDING has passed. Not allowed within WITHDRAW_LOCK of
+    ///         the seller's last slash. Pays out the requested amount, or what is left if it was slashed since.
+    function withdraw() external {
+        SellerInfo storage s = sellers[msg.sender];
+        if (s.withdrawableAt == 0) revert NoPendingWithdrawal();
+        if (block.timestamp < s.withdrawableAt) revert StillUnbonding(s.withdrawableAt);
         if (s.lastSlashedAt != 0 && block.timestamp <= uint256(s.lastSlashedAt) + WITHDRAW_LOCK) {
             revert StakeLocked(uint256(s.lastSlashedAt) + WITHDRAW_LOCK);
         }
-        if (amount > s.stake) revert InsufficientStake(s.stake, amount);
+        uint256 amount = s.pendingWithdrawal < s.stake ? s.pendingWithdrawal : s.stake;
         s.stake -= amount;
+        s.pendingWithdrawal = 0;
+        s.withdrawableAt = 0;
         emit Withdrawn(msg.sender, amount);
         stakeToken.safeTransfer(msg.sender, amount);
+    }
+
+    /// @notice Submit signed prices for one product from MIN_SOURCES..MAX_SOURCES distinct staked sellers.
+    ///         The contract computes the median; every seller more than THRESHOLD_BPS away from it loses
+    ///         SLASH_BPS of its stake, paid to the buyer (msg.sender) as compensation.
+    /// @dev Every attestation must name msg.sender as buyer, be at most WINDOW seconds old, carry a valid
+    ///      signature by its seller and an unused nonce. Effects happen before the single token transfer.
+    /// @return median The median price (lower middle for an even count).
+    /// @return compensation Total amount slashed and paid to the buyer.
+    function submitBatch(Attestation[] calldata atts, bytes[] calldata sigs)
+        external
+        returns (uint256 median, uint256 compensation)
+    {
+        _validateBatch(atts, sigs);
+
+        uint256 n = atts.length;
+        median = _median(atts);
+        if (median == 0) revert ZeroMedian();
+
+        for (uint256 i = 0; i < n; i++) {
+            uint256 price = atts[i].price;
+            uint256 diff = price > median ? price - median : median - price;
+            uint256 deviationBps = diff * 10_000 / median;
+            SellerInfo storage s = sellers[atts[i].seller];
+            if (deviationBps > THRESHOLD_BPS) {
+                uint256 amount = s.stake * SLASH_BPS / 10_000;
+                s.stake -= amount;
+                s.lastSlashedAt = uint64(block.timestamp);
+                s.slashedCount += 1;
+                compensation += amount;
+                emit Slashed(atts[i].seller, msg.sender, amount, deviationBps);
+            } else {
+                s.verifiedCount += 1;
+            }
+        }
+
+        emit BatchVerified(atts[0].productKey, median, n);
+        if (compensation > 0) stakeToken.safeTransfer(msg.sender, compensation);
+    }
+
+    /// @dev Insertion sort of at most MAX_SOURCES prices in memory; returns the (lower) middle value.
+    function _median(Attestation[] calldata atts) internal pure returns (uint256) {
+        uint256 n = atts.length;
+        uint256[] memory p = new uint256[](n);
+        for (uint256 i = 0; i < n; i++) {
+            uint256 v = atts[i].price;
+            uint256 j = i;
+            while (j > 0 && p[j - 1] > v) {
+                p[j] = p[j - 1];
+                j--;
+            }
+            p[j] = v;
+        }
+        return p[(n - 1) / 2];
+    }
+
+    function _validateBatch(Attestation[] calldata atts, bytes[] calldata sigs) internal {
+        uint256 n = atts.length;
+        if (n < MIN_SOURCES || n > MAX_SOURCES) revert BadSourceCount(n);
+        if (sigs.length != n) revert LengthMismatch(n, sigs.length);
+
+        bytes32 key = atts[0].productKey;
+        for (uint256 i = 0; i < n; i++) {
+            Attestation calldata a = atts[i];
+            if (a.productKey != key) revert MixedProduct(i);
+            if (a.buyer != msg.sender) revert WrongBuyer(i);
+            if (a.timestamp > block.timestamp) revert FutureTimestamp(i);
+            // All attestations are within WINDOW of now, hence also within WINDOW of each other.
+            if (block.timestamp - a.timestamp > WINDOW) revert StaleAttestation(i);
+            for (uint256 j = 0; j < i; j++) {
+                if (atts[j].seller == a.seller) revert DuplicateSeller(i);
+            }
+            if (sellers[a.seller].stake < MIN_STAKE) revert SellerNotStaked(i);
+            if (!isValidAttestation(a, sigs[i])) revert BadSignature(i);
+            if (usedNonce[a.seller][a.nonce]) revert NonceUsed(i);
+            usedNonce[a.seller][a.nonce] = true;
+        }
     }
 
     /// @notice Current stake of `seller` (dashboard helper).
