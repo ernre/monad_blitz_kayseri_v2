@@ -71,7 +71,7 @@ Done when: the contract is on Monad testnet, the explorer shows it, and three se
 
 ### PR-4 `feat/seller-agent` (50 min, after PR-0)
 
-1. `feat(seller): add mock Turkish e-commerce price dataset and productKey helper`
+1. `feat(seller): add mock Turkish e-commerce price dataset` (the productKey helper already exists in `shared/productKey.ts`)
 2. `feat(seller): serve signed attestations from GET /price` (no payment yet)
 3. `feat(seller): add LIE mode and a start script for ports 4001-4003`
 4. `feat(seller): require x402 payment through the Monad facilitator` (needs H2)
@@ -112,7 +112,7 @@ These need a person (faucets have CAPTCHAs or logins, and some choices are yours
 | Step | When | What |
 |---|---|---|
 | H1 | Right after PR-0 | Get testnet MON from the Monad faucet for the five addresses the wallet script prints |
-| H2 | Before PR-4 commit 4 | Get testnet USDC for the buyer address (x402 payments) |
+| H2 | Before PR-4 commit 4 | Get testnet USDC for the buyer address from https://faucet.circle.com (USDC, Monad Testnet; 1 USDC per 2 hours, enough for ~330 rounds of 3 queries) |
 | H3 | Each PR | Review or merge (see rule 6) |
 | H4 | Before judging | Make the GitHub repo public, record the backup demo video, run the demo |
 

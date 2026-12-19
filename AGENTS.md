@@ -45,10 +45,13 @@ FiyatMühür is a network where **AI agents buy verified Turkish e-commerce pric
 |---|---|
 | Testnet chain ID | `10143` (CAIP-2: `eip155:10143`) |
 | Mainnet chain ID | `143` (CAIP-2: `eip155:143`) |
-| Testnet RPC | `https://testnet-rpc.monad.xyz` — VERIFY at docs.monad.xyz |
-| Faucet | `https://faucet.monad.xyz` — VERIFY |
-| Explorer (testnet) | VERIFY at docs.monad.xyz (network information page) |
+| Testnet RPC | `https://testnet-rpc.monad.xyz` (20 rps; verified live). Alternatives: `https://rpc-testnet.monadinfra.com`, `https://rpc.ankr.com/monad_testnet` |
+| Faucet (MON) | `https://faucet.monad.xyz` |
+| Explorer (testnet) | `https://testnet.monadvision.com`, `https://testnet.monadscan.com` |
+| Testnet USDC (x402) | `0x534b2f3A21130d7a60830c2Df862319e593943A3`, 6 decimals, EIP-712 domain name `"USDC"`, version `"2"`. Faucet: `https://faucet.circle.com` (1 USDC per address every 2 hours) |
 | Native token | MON |
+
+Values verified on 2026-12-19 against docs.monad.xyz (testnet page and x402 guide) and the live RPC. They also live in `shared/constants.ts` and `.env.example`.
 
 **We deploy to testnet only.**
 
@@ -86,13 +89,13 @@ x402 revives HTTP status code **402 Payment Required** for per-request payments 
 1. Client requests a resource: `GET /price?productKey=0x...`
 2. Server responds **402** with payment requirements: scheme (`exact`), network (`eip155:10143`), asset (USDC contract address), amount (atomic units), `payTo` (seller address), and timeout.
 3. Client signs a payment authorization. For USDC this is an **EIP-3009 `transferWithAuthorization`** signature: gasless for the client.
-4. Client retries the request with the payment payload in a header. The header name differs between x402 versions (v1: `X-PAYMENT`). **VERIFY** against the version of the library you install.
+4. Client retries the request with the payment payload in a header. **The Monad facilitator supports x402 v2 only.** v2 headers: `PAYMENT-REQUIRED` (base64, on the 402 response), `PAYMENT-SIGNATURE` (client retry), `PAYMENT-RESPONSE` (on success). v1's `X-PAYMENT` does not apply.
 5. Server (via middleware) calls the facilitator: `POST /verify`, then `POST /settle`. The facilitator submits the transfer on-chain and pays gas.
 6. **Only after settlement succeeds** does the server return **200** with the data (and a payment-response header).
 
-**Monad x402 facilitator:** `https://x402-facilitator.molandak.org`, endpoints `GET /supported`, `POST /verify`, `POST /settle`. Testnet and mainnet. Call `GET /supported` first to learn the **supported networks, schemes and asset addresses**. Do not guess the testnet USDC address; read it from `/supported` or docs.monad.xyz/guides/x402.
+**Monad x402 facilitator:** `https://x402-facilitator.molandak.org`, endpoints `GET /supported`, `POST /verify`, `POST /settle`. Testnet and mainnet. `GET /supported` lists `exact` (and `upto`, `batch-settlement`) for `eip155:10143`, x402 version 2. It does **not** list asset addresses; the testnet USDC address is in section 3.2.
 
-**Libraries:** use the official x402 TypeScript packages (server middleware for Express, client wrapper for fetch/axios). Package names changed between versions; **VERIFY the current names and API** in docs.monad.xyz/guides/x402 and the x402 repository before installing. Configure the middleware with the Monad facilitator URL, not the default Coinbase one (Coinbase's does not support Monad testnet).
+**Libraries (x402 v2, `@x402/*` scope):** server `@x402/express` + `@x402/core` + `@x402/evm` (`x402ResourceServer`, `HTTPFacilitatorClient` from `@x402/core/server`, `ExactEvmScheme` from `@x402/evm/exact/server`); client `@x402/fetch` (`wrapFetchWithPayment`) + `x402Client` from `@x402/core/client` + `ExactEvmScheme` from `@x402/evm`. Use `@x402/evm >= 2.22.0`. **Testnet has no built-in USDC entry in `@x402/evm`:** the server needs a custom money parser that converts `"$0.001"` to atomic units (6 decimals) and returns `asset` = testnet USDC with `extra: { name: "USDC", version: "2" }`. The Monad guide's examples use Next.js (`@x402/next`); the Express middleware API must still be checked against the installed package. Configure the Monad facilitator URL, not the default Coinbase one (Coinbase's does not support Monad testnet).
 
 **Security rule:** a seller agent must **never** treat a seen `Transfer` event as proof of payment (spoofed transfers exist). Proof of payment is the facilitator's successful settle response for the exact amount, asset and `payTo`.
 
@@ -228,10 +231,12 @@ Hard rules:
 MIN_SOURCES=3  MAX_SOURCES=5  WINDOW=300  THRESHOLD_BPS=200  SLASH_BPS=1000
 MIN_STAKE=10 USDC (atomic units per token decimals)
 SELLER_PORTS=4001,4002,4003
-RPC_URL=<VERIFY>   CHAIN_ID=10143
-FACILITATOR_URL=https://x402-facilitator.molandak.org
+RPC_URL=https://testnet-rpc.monad.xyz   CHAIN_ID=10143
+FACILITATOR_URL=https://x402-facilitator.molandak.org   USDC_ADDRESS=0x534b2f3A21130d7a60830c2Df862319e593943A3
 DEPLOYER_PK=  BUYER_PK=  SELLER_PK_1=  SELLER_PK_2=  SELLER_PK_3=
 ```
+
+`pnpm wallets` creates `.env` and generates any empty keys (printing addresses only); `pnpm balances` shows MON and USDC per role. `shared/productKey.ts` builds product keys for both sellers and buyers.
 
 The contract constants are compile-time; the TS constants must match them.
 
