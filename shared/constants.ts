@@ -30,6 +30,8 @@ export const STAKE_DECIMALS = 6;
 export const MIN_STAKE = 10n * 10n ** BigInt(STAKE_DECIMALS);
 /** Stake cannot be withdrawn for this long after the seller was last slashed. */
 export const WITHDRAW_LOCK_SECONDS = 3600;
+/** Delay between requestWithdraw and withdraw; the stake stays slashable meanwhile (> WINDOW_SECONDS). */
+export const UNBONDING_SECONDS = 600;
 
 // --- Agents ---
 export const SELLER_PORTS = [4001, 4002, 4003] as const;

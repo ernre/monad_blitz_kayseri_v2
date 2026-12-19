@@ -26,10 +26,12 @@ contract PriceMarket is EIP712 {
     }
 
     struct SellerInfo {
-        uint256 stake;
+        uint256 stake; // includes any pending withdrawal: it stays slashable until withdrawn
         uint64 lastSlashedAt;
         uint32 verifiedCount;
         uint32 slashedCount;
+        uint64 withdrawableAt; // 0 = no pending withdrawal
+        uint256 pendingWithdrawal;
     }
 
     // --- Parameters (must match shared/constants.ts) ---
@@ -40,6 +42,9 @@ contract PriceMarket is EIP712 {
     uint256 public constant SLASH_BPS = 1000; // 10% of stake
     uint256 public constant MIN_STAKE = 10e6; // 10 tokens with 6 decimals
     uint256 public constant WITHDRAW_LOCK = 1 hours; // after the last slash
+    /// @dev Longer than WINDOW, so every attestation a seller signed before requesting a withdrawal
+    ///      expires while the stake is still slashable.
+    uint256 public constant UNBONDING = 10 minutes;
 
     /// @dev Must equal ATTESTATION_TYPE in shared/eip712.ts.
     bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
@@ -52,6 +57,7 @@ contract PriceMarket is EIP712 {
     mapping(address seller => mapping(uint256 nonce => bool)) public usedNonce;
 
     event Staked(address indexed seller, uint256 amount);
+    event WithdrawRequested(address indexed seller, uint256 amount, uint256 withdrawableAt);
     event Withdrawn(address indexed seller, uint256 amount);
     event BatchVerified(bytes32 indexed productKey, uint256 median, uint256 count);
     event Slashed(address indexed seller, address indexed buyer, uint256 amount, uint256 deviationBps);
@@ -59,6 +65,8 @@ contract PriceMarket is EIP712 {
     error ZeroAmount();
     error InsufficientStake(uint256 available, uint256 requested);
     error StakeLocked(uint256 unlocksAt);
+    error NoPendingWithdrawal();
+    error StillUnbonding(uint256 withdrawableAt);
 
     // submitBatch errors; `index` is the position of the offending attestation.
     error BadSourceCount(uint256 count);
@@ -85,15 +93,31 @@ contract PriceMarket is EIP712 {
         stakeToken.safeTransferFrom(msg.sender, address(this), amount);
     }
 
-    /// @notice Withdraw stake. Not allowed within WITHDRAW_LOCK of the seller's last slash.
-    function withdraw(uint256 amount) external {
+    /// @notice Start withdrawing `amount`. It can be taken out with withdraw() after UNBONDING; until then
+    ///         it stays in `stake` and can still be slashed. A new request replaces the previous one.
+    function requestWithdraw(uint256 amount) external {
         if (amount == 0) revert ZeroAmount();
         SellerInfo storage s = sellers[msg.sender];
+        if (amount > s.stake) revert InsufficientStake(s.stake, amount);
+        uint256 at = block.timestamp + UNBONDING;
+        s.pendingWithdrawal = amount;
+        s.withdrawableAt = uint64(at);
+        emit WithdrawRequested(msg.sender, amount, at);
+    }
+
+    /// @notice Complete a requested withdrawal once UNBONDING has passed. Not allowed within WITHDRAW_LOCK of
+    ///         the seller's last slash. Pays out the requested amount, or what is left if it was slashed since.
+    function withdraw() external {
+        SellerInfo storage s = sellers[msg.sender];
+        if (s.withdrawableAt == 0) revert NoPendingWithdrawal();
+        if (block.timestamp < s.withdrawableAt) revert StillUnbonding(s.withdrawableAt);
         if (s.lastSlashedAt != 0 && block.timestamp <= uint256(s.lastSlashedAt) + WITHDRAW_LOCK) {
             revert StakeLocked(uint256(s.lastSlashedAt) + WITHDRAW_LOCK);
         }
-        if (amount > s.stake) revert InsufficientStake(s.stake, amount);
+        uint256 amount = s.pendingWithdrawal < s.stake ? s.pendingWithdrawal : s.stake;
         s.stake -= amount;
+        s.pendingWithdrawal = 0;
+        s.withdrawableAt = 0;
         emit Withdrawn(msg.sender, amount);
         stakeToken.safeTransfer(msg.sender, amount);
     }
