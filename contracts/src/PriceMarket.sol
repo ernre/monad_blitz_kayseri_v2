@@ -49,6 +49,7 @@ contract PriceMarket is EIP712 {
     IERC20 public immutable stakeToken;
 
     mapping(address seller => SellerInfo) public sellers;
+    mapping(address seller => mapping(uint256 nonce => bool)) public usedNonce;
 
     event Staked(address indexed seller, uint256 amount);
     event Withdrawn(address indexed seller, uint256 amount);
@@ -56,6 +57,18 @@ contract PriceMarket is EIP712 {
     error ZeroAmount();
     error InsufficientStake(uint256 available, uint256 requested);
     error StakeLocked(uint256 unlocksAt);
+
+    // submitBatch errors; `index` is the position of the offending attestation.
+    error BadSourceCount(uint256 count);
+    error LengthMismatch(uint256 attestations, uint256 signatures);
+    error MixedProduct(uint256 index);
+    error WrongBuyer(uint256 index);
+    error FutureTimestamp(uint256 index);
+    error StaleAttestation(uint256 index);
+    error DuplicateSeller(uint256 index);
+    error SellerNotStaked(uint256 index);
+    error BadSignature(uint256 index);
+    error NonceUsed(uint256 index);
 
     constructor(IERC20 token) EIP712("FiyatMuhur", "1") {
         stakeToken = token;
@@ -80,6 +93,36 @@ contract PriceMarket is EIP712 {
         s.stake -= amount;
         emit Withdrawn(msg.sender, amount);
         stakeToken.safeTransfer(msg.sender, amount);
+    }
+
+    /// @notice Submit signed prices for one product from MIN_SOURCES..MAX_SOURCES distinct staked sellers.
+    /// @dev Every attestation must name msg.sender as buyer, be at most WINDOW seconds old, carry a valid
+    ///      signature by its seller and an unused nonce. Nonces are consumed here.
+    function submitBatch(Attestation[] calldata atts, bytes[] calldata sigs) external {
+        _validateBatch(atts, sigs);
+    }
+
+    function _validateBatch(Attestation[] calldata atts, bytes[] calldata sigs) internal {
+        uint256 n = atts.length;
+        if (n < MIN_SOURCES || n > MAX_SOURCES) revert BadSourceCount(n);
+        if (sigs.length != n) revert LengthMismatch(n, sigs.length);
+
+        bytes32 key = atts[0].productKey;
+        for (uint256 i = 0; i < n; i++) {
+            Attestation calldata a = atts[i];
+            if (a.productKey != key) revert MixedProduct(i);
+            if (a.buyer != msg.sender) revert WrongBuyer(i);
+            if (a.timestamp > block.timestamp) revert FutureTimestamp(i);
+            // All attestations are within WINDOW of now, hence also within WINDOW of each other.
+            if (block.timestamp - a.timestamp > WINDOW) revert StaleAttestation(i);
+            for (uint256 j = 0; j < i; j++) {
+                if (atts[j].seller == a.seller) revert DuplicateSeller(i);
+            }
+            if (sellers[a.seller].stake < MIN_STAKE) revert SellerNotStaked(i);
+            if (!isValidAttestation(a, sigs[i])) revert BadSignature(i);
+            if (usedNonce[a.seller][a.nonce]) revert NonceUsed(i);
+            usedNonce[a.seller][a.nonce] = true;
+        }
     }
 
     /// @notice Current stake of `seller` (dashboard helper).
