@@ -7,6 +7,13 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@fiyatmuhur/shared':
+        specifier: workspace:*
+        version: link:shared
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@6.0.3)
     devDependencies:
       '@types/node':
         specifier: ^24.19.5
