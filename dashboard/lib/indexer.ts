@@ -13,7 +13,14 @@ const TICK_MS = 1000;
 const MAX_CHUNKS_PER_TICK = 40; // catch-up pace: ~10 rps, leaves room for the buyer on the same RPC
 const KEEP_BATCHES = 50;
 
-type Seller = { stake: bigint; peak: bigint; verified: number; slashed: number; slashedTotal: bigint };
+type Seller = {
+  stake: bigint;
+  peak: bigint;
+  verified: number;
+  slashed: number;
+  slashedTotal: bigint;
+  agentId?: bigint;
+};
 
 class Indexer {
   readonly client: PublicClient;
@@ -146,7 +153,7 @@ class Indexer {
   private async readSellers() {
     await Promise.all(
       [...this.sellers.entries()].map(async ([addr, s]) => {
-        const [stake, , verifiedCount, slashedCount] = await this.client.readContract({
+        const [stake, , verifiedCount, slashedCount, , hasAgent, , agentId] = await this.client.readContract({
           address: this.d.priceMarket,
           abi: priceMarketAbi,
           functionName: "sellers",
@@ -156,6 +163,7 @@ class Indexer {
         if (stake > s.peak) s.peak = stake;
         s.verified = Number(verifiedCount);
         s.slashed = Number(slashedCount);
+        s.agentId = hasAgent ? agentId : undefined;
       }),
     );
   }
@@ -198,6 +206,7 @@ class Indexer {
         stake: s.stake.toString(),
         peakStake: s.peak.toString(),
         verifiedCount: s.verified,
+        agentId: s.agentId?.toString(),
         slashedCount: s.slashed,
         slashedTotal: s.slashedTotal.toString(),
       }))

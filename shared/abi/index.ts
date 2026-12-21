@@ -8,6 +8,16 @@ export const priceMarketAbi = [
         "name": "token",
         "type": "address",
         "internalType": "contract IERC20"
+      },
+      {
+        "name": "identity",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "reputation",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "nonpayable"
@@ -21,6 +31,32 @@ export const priceMarketAbi = [
         "name": "",
         "type": "bytes32",
         "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "FEEDBACK_DECIMALS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "FEEDBACK_GAS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -238,6 +274,19 @@ export const priceMarketAbi = [
   },
   {
     "type": "function",
+    "name": "identityRegistry",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IERC8004Identity"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "isValidAttestation",
     "inputs": [
       {
@@ -294,6 +343,32 @@ export const priceMarketAbi = [
   },
   {
     "type": "function",
+    "name": "linkAgent",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "reputationRegistry",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IERC8004Reputation"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "requestWithdraw",
     "inputs": [
       {
@@ -342,7 +417,17 @@ export const priceMarketAbi = [
         "internalType": "uint64"
       },
       {
+        "name": "hasAgent",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
         "name": "pendingWithdrawal",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "agentId",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -457,6 +542,67 @@ export const priceMarketAbi = [
   },
   {
     "type": "function",
+    "name": "submitBatchWithFeedback",
+    "inputs": [
+      {
+        "name": "atts",
+        "type": "tuple[]",
+        "internalType": "struct PriceMarket.Attestation[]",
+        "components": [
+          {
+            "name": "productKey",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "price",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "timestamp",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "seller",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "buyer",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "nonce",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      },
+      {
+        "name": "sigs",
+        "type": "bytes[]",
+        "internalType": "bytes[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "median",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "compensation",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "usedNonce",
     "inputs": [
       {
@@ -488,6 +634,25 @@ export const priceMarketAbi = [
   },
   {
     "type": "event",
+    "name": "AgentLinked",
+    "inputs": [
+      {
+        "name": "seller",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "BatchVerified",
     "inputs": [
       {
@@ -515,6 +680,25 @@ export const priceMarketAbi = [
     "type": "event",
     "name": "EIP712DomainChanged",
     "inputs": [],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FeedbackFailed",
+    "inputs": [
+      {
+        "name": "seller",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
     "anonymous": false
   },
   {
@@ -646,6 +830,11 @@ export const priceMarketAbi = [
   },
   {
     "type": "error",
+    "name": "ERC8004Disabled",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "FutureTimestamp",
     "inputs": [
       {
@@ -654,6 +843,11 @@ export const priceMarketAbi = [
         "internalType": "uint256"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "InsufficientGasForFeedback",
+    "inputs": []
   },
   {
     "type": "error",
@@ -718,6 +912,27 @@ export const priceMarketAbi = [
         "internalType": "uint256"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "NotAgentOwner",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "owner",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "RegistriesMismatch",
+    "inputs": []
   },
   {
     "type": "error",

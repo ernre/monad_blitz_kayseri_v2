@@ -22,7 +22,8 @@
     "voice:setup": "tsx scripts/voice-setup.ts",
     "demo:local": "tsx scripts/demo-local.ts",
     "local:round": "tsx scripts/with-local.ts round",
-    "local:swarm": "tsx scripts/with-local.ts swarm"
+    "local:swarm": "tsx scripts/with-local.ts swarm",
+    "sellers:agents": "tsx scripts/register-agents.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

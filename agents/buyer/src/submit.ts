@@ -27,7 +27,9 @@ export async function submitBatch(buyer: Buyer, signed: readonly SignedAttestati
   const tx = await sendTx(buyer.publicClient, buyer.wallet, {
     address: buyer.deployments.priceMarket,
     abi: priceMarketAbi,
-    functionName: "submitBatch",
+    // ERC8004_FEEDBACK=true also records each seller's accuracy in the ERC-8004 Reputation Registry
+    // (~279k gas per linked seller on Monad testnet), so it is opt-in.
+    functionName: process.env.ERC8004_FEEDBACK === "true" ? "submitBatchWithFeedback" : "submitBatch",
     args: [signed.map((s) => s.attestation), signed.map((s) => s.signature)],
   });
   const logs = parseEventLogs({ abi: priceMarketAbi, logs: tx.receipt.logs });

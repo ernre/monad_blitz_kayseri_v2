@@ -10,6 +10,8 @@ export type SellerRow = {
   verifiedCount: number;
   slashedCount: number;
   slashedTotal: string;
+  /** ERC-8004 agent linked in PriceMarket, if any. */
+  agentId?: string;
 };
 
 export type BatchRow = {
