@@ -28,6 +28,46 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  agents/buyer:
+    dependencies:
+      '@fiyatmuhur/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      '@x402/core':
+        specifier: ^2.34.0
+        version: 2.34.0
+      '@x402/evm':
+        specifier: ^2.34.0
+        version: 2.34.0(typescript@6.0.3)
+      '@x402/fetch':
+        specifier: ^2.34.0
+        version: 2.34.0
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@6.0.3)(zod@4.6.7)
+    devDependencies:
+      '@types/express':
+        specifier: ^5.0.6
+        version: 5.0.6
+      '@types/node':
+        specifier: ^24.19.5
+        version: 24.19.5
+      '@x402/express':
+        specifier: ^2.34.0
+        version: 2.34.0(express@5.3.0)(typescript@6.0.3)
+      express:
+        specifier: ^5.3.0
+        version: 5.3.0
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
   agents/seller:
     dependencies:
       '@fiyatmuhur/shared':
