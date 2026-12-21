@@ -28,6 +28,8 @@ export type ContractCall = {
 export type SentTx = {
   hash: Hash;
   receipt: TransactionReceipt;
+  /** estimateGas result and the limit sent (estimate + 7.5%). On Monad the whole limit is charged. */
+  estimate: bigint;
   gasLimit: bigint;
   /** ms from send to the RPC accepting it, and from send to the receipt. */
   sentMs: number;
@@ -59,5 +61,5 @@ export async function sendTx(
   const receipt = await publicClient.waitForTransactionReceipt({ hash, pollingInterval: 100 });
   const confirmedMs = performance.now() - t0;
   if (receipt.status !== "success") throw new Error(`${call.functionName} reverted in ${hash}`);
-  return { hash, receipt, gasLimit, sentMs, confirmedMs };
+  return { hash, receipt, estimate, gasLimit, sentMs, confirmedMs };
 }

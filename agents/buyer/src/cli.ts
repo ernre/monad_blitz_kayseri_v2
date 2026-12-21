@@ -1,11 +1,12 @@
-// One verified-price round from the terminal.
+// One verified-price round from the terminal: pay and query the sellers, verify, submit, report.
 //   pnpm round "iphone 16"
 import { rpcUrl } from "@fiyatmuhur/shared";
 import { loadBuyer } from "./config";
-import { short, tl } from "./format";
+import { short, tl, txLink, usdc } from "./format";
 import { fetchProducts, findProduct } from "./market";
 import { createPayingFetch } from "./pay";
 import { queryRound, validQuotes } from "./round";
+import { submitBatch } from "./submit";
 
 const query = process.argv.slice(2).join(" ") || "iphone 16";
 const buyer = loadBuyer();
@@ -36,3 +37,17 @@ if (r.offchainMedian === undefined) {
   process.exit(1);
 }
 console.log(`\noff-chain median ${tl(r.offchainMedian)} from ${validQuotes(r).length} sellers in ${r.queryMs} ms`);
+console.log("submitting to PriceMarket…");
+
+const s = await submitBatch(
+  buyer,
+  validQuotes(r).map((q) => q.signed),
+);
+console.log(`  sent in ${s.sentMs.toFixed(0)} ms, confirmed in ${s.confirmedMs.toFixed(0)} ms (block ${s.blockNumber})`);
+console.log(`  gas: estimate ${s.gasEstimate}, limit ${s.gasLimit} (+7.5%), charged ${s.gasUsed}`);
+console.log(`  tx ${txLink(s.hash, rpcUrl())}`);
+console.log(`\nverified on-chain: ${tl(s.median)} (median of ${s.count})`);
+for (const x of s.slashes) {
+  console.log(`  SLASHED ${short(x.seller)}: -${usdc(x.amount)} (off by ${(Number(x.deviationBps) / 100).toFixed(1)}%)`);
+}
+console.log(s.slashes.length ? `compensation to buyer: ${usdc(s.compensation)}` : "all sellers agreed: nobody slashed");
