@@ -1,0 +1,85 @@
+{
+  "_note": "MOCK DATA for the demo. Prices are illustrative, not scraped from the sites. Prices in kuruş (1 TL = 100 kuruş). productKey = keccak256(\"site:productCode:variant\").",
+  "products": [
+    {
+      "site": "trendyol",
+      "productCode": "p-100001",
+      "variant": "128gb-siyah",
+      "name": "Apple iPhone 16 128 GB Siyah",
+      "aliases": ["iphone 16", "iphone 16 128", "iphone on altı"],
+      "priceKurus": 6499900
+    },
+    {
+      "site": "hepsiburada",
+      "productCode": "HBC00001",
+      "variant": "256gb-gri",
+      "name": "Samsung Galaxy S25 256 GB Gri",
+      "aliases": ["galaxy s25", "samsung s25", "s25"],
+      "priceKurus": 5499900
+    },
+    {
+      "site": "trendyol",
+      "productCode": "p-100002",
+      "variant": "standart",
+      "name": "Dyson V15 Detect Kablosuz Süpürge",
+      "aliases": ["dyson", "dyson v15", "süpürge"],
+      "priceKurus": 3299900
+    },
+    {
+      "site": "n11",
+      "productCode": "N-200001",
+      "variant": "65-inc",
+      "name": "LG OLED evo 65 inç 4K Televizyon",
+      "aliases": ["lg oled", "oled televizyon", "lg televizyon", "65 inç tv"],
+      "priceKurus": 7999900
+    },
+    {
+      "site": "amazon.com.tr",
+      "productCode": "B0SONY0001",
+      "variant": "siyah",
+      "name": "Sony WH-1000XM5 Kablosuz Kulaklık Siyah",
+      "aliases": ["sony kulaklık", "wh-1000xm5", "xm5", "kulaklık"],
+      "priceKurus": 1199900
+    },
+    {
+      "site": "hepsiburada",
+      "productCode": "HBC00002",
+      "variant": "disk",
+      "name": "Sony PlayStation 5 Slim Disk Sürümü",
+      "aliases": ["playstation 5", "ps5", "playstation"],
+      "priceKurus": 2499900
+    },
+    {
+      "site": "trendyol",
+      "productCode": "p-100003",
+      "variant": "42-numara",
+      "name": "Nike Air Force 1 '07 Beyaz 42 Numara",
+      "aliases": ["nike air force", "air force 1", "nike ayakkabı"],
+      "priceKurus": 449900
+    },
+    {
+      "site": "n11",
+      "productCode": "N-200002",
+      "variant": "m4-16gb-512gb",
+      "name": "Apple MacBook Air 13 M4 16 GB 512 GB",
+      "aliases": ["macbook air", "macbook", "mac"],
+      "priceKurus": 6999900
+    },
+    {
+      "site": "amazon.com.tr",
+      "productCode": "B0PHIL0001",
+      "variant": "standart",
+      "name": "Philips Airfryer XXL Fritöz",
+      "aliases": ["airfryer", "philips airfryer", "fritöz"],
+      "priceKurus": 549900
+    },
+    {
+      "site": "hepsiburada",
+      "productCode": "HBC00003",
+      "variant": "1kg",
+      "name": "Kurukahveci Mehmet Efendi Türk Kahvesi 1 kg",
+      "aliases": ["türk kahvesi", "mehmet efendi", "kahve"],
+      "priceKurus": 89900
+    }
+  ]
+}
