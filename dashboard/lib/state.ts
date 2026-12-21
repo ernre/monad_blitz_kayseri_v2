@@ -21,6 +21,9 @@ export type BatchRow = {
   median: string;
   count: number;
   slashes: { seller: string; amount: string; deviationBps: number }[];
+  /** From the receipt. On Monad gasUsed is the full gas limit (charged on the limit). */
+  gasUsed?: string;
+  gasPrice?: string;
 };
 
 export type DashboardState = {

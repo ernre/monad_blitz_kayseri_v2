@@ -124,6 +124,14 @@ class Indexer {
       ),
     );
     for (const b of shown) b.timestamp = times.get(b.block);
+    // Real cost of each shown batch, for the Ethereum comparison.
+    await Promise.all(
+      shown.map(async (b) => {
+        const r = await this.client.getTransactionReceipt({ hash: b.tx as `0x${string}` });
+        b.gasUsed = r.gasUsed.toString();
+        b.gasPrice = r.effectiveGasPrice.toString();
+      }),
+    );
     this.batches = [...shown.reverse(), ...this.batches].slice(0, KEEP_BATCHES);
   }
 

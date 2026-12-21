@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { DashboardState } from "@/lib/state";
+import { EthPanel } from "./eth-panel";
 import { Addr, Compensation, Feed, StakeBars, Stats } from "./panels";
 
 const POLL_MS = 1000;
@@ -72,6 +73,7 @@ export default function Page() {
             <div className="col">
               <Compensation total={s.compensationTotal} count={s.slashCount} />
               <StakeBars sellers={s.sellers} minStake={s.minStake} explorer={s.explorer} />
+              <EthPanel s={s} />
             </div>
             <div className="col">
               <Feed batches={s.batches} explorer={s.explorer} />

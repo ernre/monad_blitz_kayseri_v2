@@ -279,3 +279,34 @@ h2 {
     transform: none;
   }
 }
+
+/* Ethereum estimate */
+.eth-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 14px;
+  align-items: baseline;
+}
+.eth-h {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.eth-v {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.eth-assume {
+  margin-top: 14px;
+  line-height: 1.6;
+}
+.eth-assume input {
+  width: 72px;
+  background: #0f1219;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
