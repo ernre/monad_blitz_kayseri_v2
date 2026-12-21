@@ -166,12 +166,18 @@ struct SellerInfo {
     uint32  verifiedCount;
     uint32  slashedCount;
     uint64  withdrawableAt;    // 0 = no pending withdrawal
+    bool    hasAgent;          // ERC-8004 agentId 0 exists, so a flag marks "linked"
     uint256 pendingWithdrawal;
+    uint256 agentId;           // ERC-8004 agent, if hasAgent
 }
 mapping(address => SellerInfo) public sellers;
 mapping(address => mapping(uint256 => bool)) public usedNonce; // seller => nonce => used
 IERC20 public immutable stakeToken;
+IERC8004Identity public immutable identityRegistry;     // both address(0) = ERC-8004 off
+IERC8004Reputation public immutable reputationRegistry;
 ```
+
+Constructor: `PriceMarket(IERC20 token, address identity, address reputation)`; the registries must be both set or both zero. The deploy script passes the Monad testnet registries (Identity `0x8004A818BFB912233c491871b3d84c89A494BD9e`, Reputation `0x8004B663056A597Dffe9eCcC1965A193B7388713`, from github.com/erc-8004/erc-8004-contracts and checked on-chain) when their code exists on the chain, zero otherwise.
 
 Functions:
 
@@ -181,6 +187,8 @@ Functions:
 | `requestWithdraw(uint256 amount)` | Start unbonding `amount` (≤ stake); it stays in `stake` and slashable for `UNBONDING` (10 min, > `WINDOW`). A new request replaces the old one. Emit `WithdrawRequested` |
 | `withdraw()` | After `UNBONDING`, and not within `WITHDRAW_LOCK` (1 h) of the last slash: pay out the requested amount, or what is left if slashed meanwhile. Emit `Withdrawn` |
 | `submitBatch(Attestation[] calldata atts, bytes[] calldata sigs) returns (uint256 median, uint256 compensation)` | See below |
+| `linkAgent(uint256 agentId)` | Link the caller to its ERC-8004 agent; requires `identityRegistry.ownerOf(agentId) == msg.sender`. Emit `AgentLinked` |
+| `submitBatchWithFeedback(atts, sigs)` | `submitBatch`, then for each linked seller one `giveFeedback` on the Reputation Registry: tag1 `price-accuracy`, tag2 `verified`/`slashed`, value `10000 - deviationBps` (2 decimals, floored at 0). Opt-in: each feedback costs ~279k gas on Monad testnet. Each call is capped at `FEEDBACK_GAS` (400k) in try/catch; a failure only emits `FeedbackFailed` and never undoes a slash. Reverts with `InsufficientGasForFeedback` when too little gas is left, so `estimateGas` cannot pick a limit where feedback silently fails |
 | `stakeOf(address)` | View helper for the dashboard |
 | `hashAttestation`, `isValidAttestation`, `domainSeparator` | EIP-712 views; `isValidAttestation` never reverts (buyer can pre-check off-chain) |
 
@@ -204,11 +212,15 @@ event WithdrawRequested(address indexed seller, uint256 amount, uint256 withdraw
 event Withdrawn(address indexed seller, uint256 amount);
 event BatchVerified(bytes32 indexed productKey, uint256 median, uint256 count);
 event Slashed(address indexed seller, address indexed buyer, uint256 amount, uint256 deviationBps);
+event AgentLinked(address indexed seller, uint256 indexed agentId);
+event FeedbackFailed(address indexed seller, uint256 indexed agentId);
 ```
 
-Errors (custom, with the index of the offending attestation where relevant): `BadSourceCount`, `LengthMismatch`, `MixedProduct`, `WrongBuyer`, `FutureTimestamp`, `StaleAttestation`, `DuplicateSeller`, `SellerNotStaked`, `BadSignature`, `NonceUsed`, `ZeroMedian`, plus `ZeroAmount`, `InsufficientStake`, `StakeLocked`, `NoPendingWithdrawal`, `StillUnbonding`.
+Errors (custom, with the index of the offending attestation where relevant): `BadSourceCount`, `LengthMismatch`, `MixedProduct`, `WrongBuyer`, `FutureTimestamp`, `StaleAttestation`, `DuplicateSeller`, `SellerNotStaked`, `BadSignature`, `NonceUsed`, `ZeroMedian`, plus `ZeroAmount`, `InsufficientStake`, `StakeLocked`, `NoPendingWithdrawal`, `StillUnbonding`, and for ERC-8004 `RegistriesMismatch`, `ERC8004Disabled`, `NotAgentOwner`, `InsufficientGasForFeedback`.
 
-Gas (forge gas report): `submitBatch` ≈ 99k for an honest 3-source batch, up to ≈ 370k for 5 sources with slashing. Always use `estimateGas` + 7.5%.
+Gas (forge gas report): `submitBatch` ≈ 99k for an honest 3-source batch, up to ≈ 370k for 5 sources with slashing. `submitBatchWithFeedback` with 3 linked sellers ≈ 1.16M (measured on a Monad testnet fork). Always use `estimateGas` + 7.5%.
+
+ERC-8004 facts (checked 2026-12-21): `giveFeedback(uint256 agentId, int128 value, uint8 valueDecimals, string tag1, string tag2, string endpoint, string feedbackURI, bytes32 feedbackHash)`; no signature from the agent is needed, but the agent's owner or operator may not rate itself (the deployed registry reverts with "Self-feedback not allowed"); agents are ERC-721 tokens registered with `register(string agentURI)`; agentId 0 exists. Fork tests: `forge test --fork-url https://testnet-rpc.monad.xyz --match-contract ERC8004ForkTest` (Foundry picks its Monad EVM from `--fork-url`; `vm.createSelectFork` inside a test fails).
 
 Hard rules:
 - **No owner, no admin, no upgradeability, no pause.** Constants are immutable. (Answer to the Echo Protocol admin-key exploit.)

@@ -87,6 +87,7 @@ export function StakeBars({ sellers, minStake, explorer }: { sellers: SellerRow[
               <div className="bar-head">
                 <span className="bar-name">
                   {s.label ?? "Seller"} <Addr a={s.address} explorer={explorer} />
+                  {s.agentId !== undefined && <span className="muted"> · ERC-8004 agent #{s.agentId}</span>}
                 </span>
                 <span className={`bar-val tone-${tone}`}>{musdc(s.stake)}</span>
               </div>

@@ -23,7 +23,7 @@ contract SubmitBatchTest is Test {
     function setUp() public {
         vm.warp(1_800_000_000); // realistic clock so "now - WINDOW" does not underflow
         token = new MockUSDC();
-        market = new PriceMarket(IERC20(address(token)));
+        market = new PriceMarket(IERC20(address(token)), address(0), address(0));
         for (uint256 i = 0; i < SELLERS; i++) {
             (seller[i], key[i]) = makeAddrAndKey(string.concat("seller", vm.toString(i)));
             token.mint(seller[i], STAKE);
@@ -49,7 +49,7 @@ contract SubmitBatchTest is Test {
         assertEq(token.balanceOf(buyer), 0);
         for (uint256 i = 0; i < 3; i++) {
             assertEq(market.stakeOf(seller[i]), STAKE);
-            (,, uint32 verified, uint32 slashed,,) = market.sellers(seller[i]);
+            (,, uint32 verified, uint32 slashed,,,,) = market.sellers(seller[i]);
             assertEq(verified, 1);
             assertEq(slashed, 0);
         }
@@ -71,7 +71,7 @@ contract SubmitBatchTest is Test {
         assertEq(market.stakeOf(seller[2]), STAKE - expected);
         assertEq(market.stakeOf(seller[0]), STAKE);
         assertEq(market.stakeOf(seller[1]), STAKE);
-        (uint256 s, uint64 lastSlashedAt,, uint32 slashedCount,,) = market.sellers(seller[2]);
+        (uint256 s, uint64 lastSlashedAt,, uint32 slashedCount,,,,) = market.sellers(seller[2]);
         assertEq(s, STAKE - expected);
         assertEq(lastSlashedAt, block.timestamp);
         assertEq(slashedCount, 1);

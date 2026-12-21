@@ -31,6 +31,7 @@ AI shopping assistants need prices, but sites block bots, scraped prices are oft
 - **The buyer asks at least 3 independent sellers** the same question, in parallel, and pays each one over x402.
 - **The contract decides**, not the buyer: an honest seller's `verifiedCount` goes up, a liar's stake goes down.
 - **Withdrawals are delayed by 10 minutes** (longer than the 5-minute attestation window), so a liar cannot pull its stake before the buyer submits.
+- **Optional ERC-8004 reputation:** sellers can be ERC-8004 agents. Then the contract itself, not the buyer, writes each seller's price accuracy ("verified" or "slashed") to the ERC-8004 Reputation Registry: reputation that is backed by collateral.
 
 ## Why Monad
 
@@ -47,7 +48,7 @@ Measured gas for `submitBatch`: about 99k for an honest 3-seller batch, up to ab
 ## Repository
 
 ```
-contracts/   Foundry: PriceMarket.sol, MockUSDC.sol, 33 tests, Deploy.s.sol
+contracts/   Foundry: PriceMarket.sol, MockUSDC.sol, 43 tests (+1 Monad fork test), Deploy.s.sol
 shared/      Types, EIP-712 definitions, constants, ABIs, tx helper (used by every part)
 agents/
   seller/    Express + x402 paywall; signs prices from data/prices.json (mock data); LIE=true inflates 15-25%
@@ -69,7 +70,7 @@ cd monad_blitz_kayseri_v2
 git submodule update --init --recursive   # forge-std and OpenZeppelin
 pnpm install
 pnpm wallets                              # creates .env with 5 test keys, prints the addresses only
-pnpm test                                 # 57 tests: contracts, shared, seller, buyer
+pnpm test                                 # 67 tests: contracts, shared, seller, buyer
 ```
 
 `.env` holds test keys only. It is git-ignored and readable by its owner only; never commit or share it.
@@ -102,6 +103,21 @@ pnpm test                                 # 57 tests: contracts, shared, seller,
 2. Run `pnpm voice:setup`. It creates the Turkish agent and saves `ELEVENLABS_AGENT_ID`.
 3. Run `pnpm buyer:api` next to the sellers and the dashboard.
 4. Open the dashboard, click **Start talking** and ask, for example, "PS5 fiyatı ne?".
+
+### ERC-8004 reputation (optional)
+
+On Monad testnet the deploy script links PriceMarket to the ERC-8004 registries (Identity `0x8004A818…D9e`, Reputation `0x8004B663…8713`).
+
+1. **Make the sellers agents:**
+   ```bash
+   pnpm sellers:agents
+   ```
+   Each seller registers as an ERC-8004 agent and links it in PriceMarket. Each seller pays about 224k gas once.
+2. **Turn on feedback:** set `ERC8004_FEEDBACK=true` in `.env`. Every round then also records each seller's accuracy, for example 85.35% "slashed" or 100.00% "verified", with PriceMarket as the client. It costs about 279k gas per seller, which is why it is off by default.
+3. **Fork test:** check against the real registries with
+   ```bash
+   cd contracts && forge test --fork-url https://testnet-rpc.monad.xyz --match-contract ERC8004ForkTest
+   ```
 
 ## Backup: everything on a local chain
 

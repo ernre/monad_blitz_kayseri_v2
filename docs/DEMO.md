@@ -83,6 +83,7 @@ Let the dashboard run: verified prices stream in, and the liar's bar shrinks wit
 **What is different**
 - Competitors sell from **one trusted provider**. We cross-check **independent** sources on-chain and attach an **economic penalty** to lying.
 - Reputation systems are Sybil-prone because identities are free. Stake makes every identity cost capital.
+- **We plug into ERC-8004 instead of competing with it** (optional, `pnpm sellers:agents` + `ERC8004_FEEDBACK=true`). Sellers are ERC-8004 agents, and the *contract* writes their price accuracy to the ERC-8004 Reputation Registry after verifying and slashing. That makes it reputation nobody can fake, because it is backed by collateral. Cost: ~279k gas per seller per round, so it is opt-in.
 
 **Why Monad**
 - 300 ms blocks, so verification fits in a conversation.

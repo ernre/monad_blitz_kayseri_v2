@@ -5,6 +5,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {IERC8004Identity, IERC8004Reputation} from "./interfaces/IERC8004.sol";
 
 /// @title PriceMarket (FiyatMühür)
 /// @notice Seller agents lock collateral and sign prices. Buyers submit signed prices from several sellers;
@@ -12,6 +13,8 @@ import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 /// @dev No owner, no admin, no upgrades, no pause: every parameter is a constant.
 ///      State is kept per seller (one struct each) so that unrelated queries do not touch the same storage
 ///      slots, which matters for Monad's parallel execution and page-based storage pricing.
+///      Optional ERC-8004 link: sellers can link their ERC-8004 agent, and submitBatchWithFeedback records
+///      each verified or slashed answer in the ERC-8004 Reputation Registry (registries fixed at deploy).
 contract PriceMarket is EIP712 {
     using SafeERC20 for IERC20;
 
@@ -31,7 +34,9 @@ contract PriceMarket is EIP712 {
         uint32 verifiedCount;
         uint32 slashedCount;
         uint64 withdrawableAt; // 0 = no pending withdrawal
+        bool hasAgent; // ERC-8004 agentId 0 exists, so a flag marks "linked"
         uint256 pendingWithdrawal;
+        uint256 agentId; // ERC-8004 agent of this seller, if hasAgent
     }
 
     // --- Parameters (must match shared/constants.ts) ---
@@ -45,6 +50,11 @@ contract PriceMarket is EIP712 {
     /// @dev Longer than WINDOW, so every attestation a seller signed before requesting a withdrawal
     ///      expires while the stake is still slashable.
     uint256 public constant UNBONDING = 10 minutes;
+    /// @dev Gas cap per ERC-8004 feedback call (~279k measured on Monad testnet incl. the 21k base cost),
+    ///      so a misbehaving registry cannot consume the whole transaction.
+    uint256 public constant FEEDBACK_GAS = 400_000;
+    /// @dev Feedback score: price accuracy in percent with 2 decimals (10000 = 100.00%).
+    uint8 public constant FEEDBACK_DECIMALS = 2;
 
     /// @dev Must equal ATTESTATION_TYPE in shared/eip712.ts.
     bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
@@ -52,6 +62,9 @@ contract PriceMarket is EIP712 {
     );
 
     IERC20 public immutable stakeToken;
+    /// @notice ERC-8004 registries; both address(0) when the feature is off (local chains, tests).
+    IERC8004Identity public immutable identityRegistry;
+    IERC8004Reputation public immutable reputationRegistry;
 
     mapping(address seller => SellerInfo) public sellers;
     mapping(address seller => mapping(uint256 nonce => bool)) public usedNonce;
@@ -61,6 +74,9 @@ contract PriceMarket is EIP712 {
     event Withdrawn(address indexed seller, uint256 amount);
     event BatchVerified(bytes32 indexed productKey, uint256 median, uint256 count);
     event Slashed(address indexed seller, address indexed buyer, uint256 amount, uint256 deviationBps);
+    event AgentLinked(address indexed seller, uint256 indexed agentId);
+    /// @notice The registry rejected or failed a feedback; the batch result stands regardless.
+    event FeedbackFailed(address indexed seller, uint256 indexed agentId);
 
     error ZeroAmount();
     error InsufficientStake(uint256 available, uint256 requested);
@@ -81,8 +97,31 @@ contract PriceMarket is EIP712 {
     error NonceUsed(uint256 index);
     error ZeroMedian();
 
-    constructor(IERC20 token) EIP712("FiyatMuhur", "1") {
+    // ERC-8004 errors
+    error RegistriesMismatch();
+    error ERC8004Disabled();
+    error NotAgentOwner(uint256 agentId, address owner);
+    error InsufficientGasForFeedback();
+
+    /// @param identity ERC-8004 IdentityRegistry, or address(0) to disable the ERC-8004 link.
+    /// @param reputation ERC-8004 ReputationRegistry, or address(0) (both set or both zero).
+    constructor(IERC20 token, address identity, address reputation) EIP712("FiyatMuhur", "1") {
+        if ((identity == address(0)) != (reputation == address(0))) revert RegistriesMismatch();
         stakeToken = token;
+        identityRegistry = IERC8004Identity(identity);
+        reputationRegistry = IERC8004Reputation(reputation);
+    }
+
+    /// @notice Link the caller (a seller) to its ERC-8004 agent. The caller must own the agent token.
+    ///         Linking again replaces the previous agent.
+    function linkAgent(uint256 agentId) external {
+        if (address(identityRegistry) == address(0)) revert ERC8004Disabled();
+        address owner = identityRegistry.ownerOf(agentId);
+        if (owner != msg.sender) revert NotAgentOwner(agentId, owner);
+        SellerInfo storage s = sellers[msg.sender];
+        s.agentId = agentId;
+        s.hasAgent = true;
+        emit AgentLinked(msg.sender, agentId);
     }
 
     /// @notice Lock `amount` of the stake token as collateral. Requires prior approval.
@@ -133,16 +172,65 @@ contract PriceMarket is EIP712 {
         external
         returns (uint256 median, uint256 compensation)
     {
+        (median, compensation,) = _submit(atts, sigs);
+    }
+
+    /// @notice submitBatch, then one ERC-8004 feedback per linked seller: tag1 "price-accuracy", tag2
+    ///         "verified" or "slashed", value = 100% minus the deviation from the median (2 decimals).
+    ///         Opt-in because each feedback costs ~279k gas on Monad testnet.
+    /// @dev Feedback comes after every state change and the payout. A failing registry call only emits
+    ///      FeedbackFailed; it can never undo a verification or a slash.
+    function submitBatchWithFeedback(Attestation[] calldata atts, bytes[] calldata sigs)
+        external
+        returns (uint256 median, uint256 compensation)
+    {
+        if (address(reputationRegistry) == address(0)) revert ERC8004Disabled();
+        uint256[] memory deviations;
+        (median, compensation, deviations) = _submit(atts, sigs);
+        for (uint256 i = 0; i < atts.length; i++) {
+            SellerInfo storage s = sellers[atts[i].seller];
+            if (!s.hasAgent) continue;
+            _feedback(atts[i].seller, s.agentId, deviations[i]);
+        }
+    }
+
+    function _feedback(address seller, uint256 agentId, uint256 deviationBps) internal {
+        // Revert rather than run the capped call short of gas: otherwise eth_estimateGas could settle on a
+        // limit where the feedback silently fails inside try/catch.
+        if (gasleft() < FEEDBACK_GAS * 64 / 63 + 20_000) revert InsufficientGasForFeedback();
+        uint256 accuracy = deviationBps >= 10_000 ? 0 : 10_000 - deviationBps;
+        string memory outcome = deviationBps > THRESHOLD_BPS ? "slashed" : "verified";
+        try reputationRegistry.giveFeedback{gas: FEEDBACK_GAS}(
+            agentId,
+            int128(int256(accuracy)),
+            FEEDBACK_DECIMALS,
+            "price-accuracy",
+            outcome,
+            "",
+            "",
+            bytes32(0)
+        ) {}
+        catch {
+            emit FeedbackFailed(seller, agentId);
+        }
+    }
+
+    function _submit(Attestation[] calldata atts, bytes[] calldata sigs)
+        internal
+        returns (uint256 median, uint256 compensation, uint256[] memory deviations)
+    {
         _validateBatch(atts, sigs);
 
         uint256 n = atts.length;
         median = _median(atts);
         if (median == 0) revert ZeroMedian();
+        deviations = new uint256[](n);
 
         for (uint256 i = 0; i < n; i++) {
             uint256 price = atts[i].price;
             uint256 diff = price > median ? price - median : median - price;
             uint256 deviationBps = diff * 10_000 / median;
+            deviations[i] = deviationBps;
             SellerInfo storage s = sellers[atts[i].seller];
             if (deviationBps > THRESHOLD_BPS) {
                 uint256 amount = s.stake * SLASH_BPS / 10_000;
