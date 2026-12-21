@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { DashboardState } from "@/lib/state";
 import { EthPanel } from "./eth-panel";
+import { VoicePanel } from "./voice-panel";
 import { Addr, Compensation, Feed, StakeBars, Stats } from "./panels";
 
 const POLL_MS = 1000;
@@ -76,6 +77,7 @@ export default function Page() {
               <EthPanel s={s} />
             </div>
             <div className="col">
+              <VoicePanel />
               <Feed batches={s.batches} explorer={s.explorer} />
             </div>
           </div>

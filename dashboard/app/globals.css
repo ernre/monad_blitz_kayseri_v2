@@ -310,3 +310,57 @@ h2 {
   border-radius: 6px;
   padding: 2px 6px;
 }
+
+/* voice */
+.voice-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.voice-btn {
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.voice-btn.live {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 18%, transparent);
+}
+.voice-problem {
+  color: var(--warn);
+  font-size: 13px;
+}
+.voice-log {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.voice-who {
+  display: inline-block;
+  min-width: 44px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+.voice-tool {
+  color: var(--muted);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.voice-result {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.voice-price {
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--ok);
+}
