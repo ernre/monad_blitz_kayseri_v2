@@ -19,7 +19,10 @@
     "swarm": "pnpm --filter @fiyatmuhur/buyer swarm",
     "dashboard": "pnpm --filter @fiyatmuhur/dashboard dev",
     "buyer:api": "pnpm --filter @fiyatmuhur/buyer api",
-    "voice:setup": "tsx scripts/voice-setup.ts"
+    "voice:setup": "tsx scripts/voice-setup.ts",
+    "demo:local": "tsx scripts/demo-local.ts",
+    "local:round": "tsx scripts/with-local.ts round",
+    "local:swarm": "tsx scripts/with-local.ts swarm"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
