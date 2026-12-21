@@ -108,3 +108,174 @@ h2 {
 .pill-syncing {
   color: var(--warn);
 }
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+.tone-ok {
+  color: var(--ok);
+}
+.tone-hit {
+  color: var(--warn);
+}
+.tone-out {
+  color: var(--bad);
+}
+.tone-warn {
+  color: var(--warn);
+}
+
+/* stats row */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.stat-k {
+  color: var(--muted);
+  font-size: 13px;
+}
+.stat-v {
+  font-size: 26px;
+  font-weight: 650;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 16px;
+  align-items: start;
+}
+.col {
+  display: grid;
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .grid,
+  .stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* compensation counter */
+.comp-v {
+  font-size: 40px;
+  font-weight: 700;
+  color: var(--ok);
+  font-variant-numeric: tabular-nums;
+  animation: pop 1.2s ease-out;
+}
+@keyframes pop {
+  0% {
+    transform: scale(1.08);
+    text-shadow: 0 0 24px color-mix(in srgb, var(--ok) 70%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    text-shadow: none;
+  }
+}
+
+/* stake bars */
+.bars {
+  display: grid;
+  gap: 18px;
+}
+.bar-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.bar-val {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.bar-track {
+  position: relative;
+  height: 16px;
+  border-radius: 8px;
+  background: #0f1219;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 8px;
+  transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bar-fill.tone-ok {
+  background: var(--ok);
+}
+.bar-fill.tone-hit {
+  background: var(--warn);
+}
+.bar-fill.tone-out {
+  background: var(--bad);
+}
+.bar-min {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--bad);
+  opacity: 0.8;
+}
+.bar-foot {
+  margin-top: 6px;
+}
+
+/* feed */
+.feed {
+  display: grid;
+  gap: 10px;
+  max-height: 640px;
+  overflow: auto;
+}
+.feed-row {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  animation: fadein 0.6s ease-out;
+}
+.feed-slash {
+  border-color: color-mix(in srgb, var(--bad) 45%, var(--line));
+}
+.feed-main {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.feed-product {
+  font-weight: 600;
+}
+.feed-price {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.feed-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+}
+.feed-slashline {
+  margin-top: 6px;
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: 600;
+}
+@keyframes fadein {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

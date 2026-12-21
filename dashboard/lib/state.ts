@@ -41,5 +41,7 @@ export type DashboardState = {
   sellers: SellerRow[];
   compensationTotal: string;
   slashCount: number;
+  /** PriceMarket.MIN_STAKE: below it a seller can no longer take part. */
+  minStake?: string;
   updatedAt: number;
 };
