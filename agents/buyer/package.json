@@ -1,0 +1,25 @@
+{
+  "name": "@fiyatmuhur/buyer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "round": "tsx src/cli.ts",
+    "swarm": "tsx src/swarm.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@fiyatmuhur/shared": "workspace:*",
+    "@x402/core": "^2.34.0",
+    "@x402/evm": "^2.34.0",
+    "@x402/fetch": "^2.34.0",
+    "dotenv": "^18.0.10",
+    "viem": "^2.58.14"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3"
+  }
+}
