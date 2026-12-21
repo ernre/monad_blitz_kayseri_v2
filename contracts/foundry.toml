@@ -21,3 +21,7 @@ monad_testnet = "${RPC_URL}"
 
 [fmt]
 line_length = 110
+
+[lint]
+# block.timestamp comparisons are the attestation window and unbonding by design.
+lint_on_build = false

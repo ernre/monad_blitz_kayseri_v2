@@ -11,6 +11,9 @@ importers:
       '@fiyatmuhur/shared':
         specifier: workspace:*
         version: link:shared
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@6.0.3)(zod@4.6.7)

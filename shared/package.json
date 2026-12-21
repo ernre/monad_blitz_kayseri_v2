@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./node": "./node.ts",
+    "./abi": "./abi/index.ts",
     "./abi/*": "./abi/*",
     "./deployments.json": "./deployments.json"
   },
