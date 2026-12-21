@@ -16,7 +16,8 @@
     "test": "pnpm -r --if-present test && pnpm test:contracts",
     "test:contracts": "cd contracts && forge test",
     "round": "pnpm --filter @fiyatmuhur/buyer round",
-    "swarm": "pnpm --filter @fiyatmuhur/buyer swarm"
+    "swarm": "pnpm --filter @fiyatmuhur/buyer swarm",
+    "dashboard": "pnpm --filter @fiyatmuhur/dashboard dev"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
