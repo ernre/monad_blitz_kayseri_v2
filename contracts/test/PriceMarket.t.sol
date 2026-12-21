@@ -20,7 +20,7 @@ contract PriceMarketTest is Test {
 
     function setUp() public {
         token = new MockUSDC();
-        market = new PriceMarket(IERC20(address(token)));
+        market = new PriceMarket(IERC20(address(token)), address(0), address(0));
         (sellerA, keyA) = makeAddrAndKey("sellerA");
         (sellerB, keyB) = makeAddrAndKey("sellerB");
         _fund(sellerA, 100e6);
@@ -149,7 +149,7 @@ contract PriceMarketTest is Test {
     }
 
     function test_signature_boundToThisContract() public {
-        PriceMarket other = new PriceMarket(IERC20(address(token)));
+        PriceMarket other = new PriceMarket(IERC20(address(token)), address(0), address(0));
         PriceMarket.Attestation memory att = _attestation(sellerA, 4_999_900, 1);
         assertFalse(other.isValidAttestation(att, _sign(keyA, att)));
     }
@@ -159,7 +159,7 @@ contract PriceMarketTest is Test {
     function test_viemSignatureVerifiesOnChain() public {
         vm.chainId(10143);
         address at = address(uint160(0xf1a70));
-        deployCodeTo("PriceMarket.sol:PriceMarket", abi.encode(address(token)), at);
+        deployCodeTo("PriceMarket.sol:PriceMarket", abi.encode(address(token), address(0), address(0)), at);
         PriceMarket m = PriceMarket(at);
 
         PriceMarket.Attestation memory att = PriceMarket.Attestation({

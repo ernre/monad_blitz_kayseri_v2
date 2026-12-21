@@ -21,7 +21,7 @@ contract Deploy is Script {
 
         vm.startBroadcast(pk);
         token = new MockUSDC();
-        market = new PriceMarket(IERC20(address(token)));
+        market = new PriceMarket(IERC20(address(token)), address(0), address(0));
         vm.stopBroadcast();
 
         string memory obj = "deployments";
