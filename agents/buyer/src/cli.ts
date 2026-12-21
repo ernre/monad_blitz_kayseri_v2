@@ -2,7 +2,7 @@
 //   pnpm round "iphone 16"
 import { rpcUrl } from "@fiyatmuhur/shared";
 import { loadBuyer } from "./config";
-import { short, tl, txLink, usdc } from "./format";
+import { musdc, short, tl, txLink } from "./format";
 import { fetchProducts, findProduct } from "./market";
 import { createPayingFetch } from "./pay";
 import { queryRound, validQuotes } from "./round";
@@ -48,6 +48,6 @@ console.log(`  gas: estimate ${s.gasEstimate}, limit ${s.gasLimit} (+7.5%), char
 console.log(`  tx ${txLink(s.hash, rpcUrl())}`);
 console.log(`\nverified on-chain: ${tl(s.median)} (median of ${s.count})`);
 for (const x of s.slashes) {
-  console.log(`  SLASHED ${short(x.seller)}: -${usdc(x.amount)} (off by ${(Number(x.deviationBps) / 100).toFixed(1)}%)`);
+  console.log(`  SLASHED ${short(x.seller)}: -${musdc(x.amount)} (off by ${(Number(x.deviationBps) / 100).toFixed(1)}%)`);
 }
-console.log(s.slashes.length ? `compensation to buyer: ${usdc(s.compensation)}` : "all sellers agreed: nobody slashed");
+console.log(s.slashes.length ? `compensation to buyer: ${musdc(s.compensation)}` : "all sellers agreed: nobody slashed");

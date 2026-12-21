@@ -7,8 +7,9 @@ export function tl(kurus: bigint): string {
   return `${lira.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
 }
 
-export function usdc(atomic: bigint): string {
-  return `${formatUnits(atomic, STAKE_DECIMALS)} USDC`;
+/** Stake and compensation are MockUSDC (the stake token), not the real USDC used for x402 payments. */
+export function musdc(atomic: bigint): string {
+  return `${formatUnits(atomic, STAKE_DECIMALS)} mUSDC`;
 }
 
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
