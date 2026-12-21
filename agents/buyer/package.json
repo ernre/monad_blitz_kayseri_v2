@@ -7,7 +7,8 @@
     "round": "tsx src/cli.ts",
     "swarm": "tsx src/swarm.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "api": "tsx src/api.ts"
   },
   "dependencies": {
     "@fiyatmuhur/shared": "workspace:*",

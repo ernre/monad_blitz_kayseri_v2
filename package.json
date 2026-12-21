@@ -17,7 +17,9 @@
     "test:contracts": "cd contracts && forge test",
     "round": "pnpm --filter @fiyatmuhur/buyer round",
     "swarm": "pnpm --filter @fiyatmuhur/buyer swarm",
-    "dashboard": "pnpm --filter @fiyatmuhur/dashboard dev"
+    "dashboard": "pnpm --filter @fiyatmuhur/dashboard dev",
+    "buyer:api": "pnpm --filter @fiyatmuhur/buyer api",
+    "voice:setup": "tsx scripts/voice-setup.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
