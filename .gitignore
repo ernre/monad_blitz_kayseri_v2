@@ -23,3 +23,6 @@ shared/deployments.local.json
 # misc
 *.log
 .DS_Store
+
+# next
+dashboard/next-env.d.ts
