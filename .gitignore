@@ -17,6 +17,9 @@ contracts/out/
 contracts/cache/
 contracts/broadcast/
 
+# local anvil deployments (tests); the testnet one is shared/deployments.json
+shared/deployments.local.json
+
 # misc
 *.log
 .DS_Store
